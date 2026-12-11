@@ -127,6 +127,7 @@ def aplicar_linhas(db: Session, ctx: Contexto, e: Encomenda, linhas: list[LinhaI
         a = db.get(Artigo, l.artigo_id)
         if a is None or a.categoria not in ("produto_acabado", "kit") or not a.activo:
             raise ErroNegocio("produto_invalido", "Só se vendem produtos acabados e kits activos.")
+        stock.exigir_inteiro(a, l.quantidade)
         componentes = None
         if a.categoria == "kit":
             componentes = _componentes_kit(db, a, l.escolhas)
@@ -194,7 +195,7 @@ def disponibilidade(db: Session, e: Encomenda) -> list[dict]:
     return res
 
 
-def mudar_estado(db: Session, ctx: Contexto, e: Encomenda, novo: str, motivo: str | None = None) -> None:
+def mudar_estado(db: Session, ctx: Contexto, e: Encomenda, novo: str, motivo: str | None = None, *, directo: bool = False) -> None:
     antigo = e.estado
     if novo == antigo:
         return
@@ -222,6 +223,10 @@ def mudar_estado(db: Session, ctx: Contexto, e: Encomenda, novo: str, motivo: st
     elif novo == "entregue":
         if not (vendas or ctx.pode(P.ENCOMENDAS_PREPARAR)):
             raise proibido()
+        # Passar por «Pronta» confirma que o stock foi separado; só vendas ao balcão/feira saltam o passo.
+        if antigo != "pronta" and not (directo or e.canal == "feira" or e.evento_id):
+            raise ErroNegocio("encomenda_nao_pronta", "Marque primeiro a encomenda como «Pronta» (confirma que os produtos foram separados). "
+                              "Só as vendas rápidas e de feira passam directamente a entregue.")
         if e.desconto_requer_aprovacao:
             raise ErroNegocio("desconto_por_aprovar", "O desconto desta encomenda aguarda aprovação da CEO.")
         ref = codigo(e)

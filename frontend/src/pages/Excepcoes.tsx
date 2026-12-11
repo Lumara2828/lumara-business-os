@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { Tarefa } from "../api/types";
 import { useToast } from "../components/Toast";
 import { Carregando, ErroCaixa, PrioridadeBadge, Vazio } from "../components/ui";
-import { fData, fMoeda, fQtd, relativo } from "../lib/formato";
+import { fData, fMoeda, fQtd, relativo, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 
 interface OccItem { id: string; numero: number; tipo_rotulo: string; gravidade: string; estado: string; titulo: string; descricao: string; reportada_por: string; criada_em: string }
@@ -29,7 +29,7 @@ export default function Excepcoes() {
   if (!d) return <Carregando />;
   const s = d.seccoes;
   const verificar = async () => {
-    try { const r = await api.post<Record<string, number>>("/notificacoes/verificar-alertas"); toast(`Verificação concluída (${Object.values(r).reduce((a, b) => a + b, 0)} alerta(s) avaliados).`); recarregar(); }
+    try { const r = await api.post<Record<string, number>>("/notificacoes/verificar-alertas"); toast(`Verificação concluída (${pl(Object.values(r).reduce((a, b) => a + b, 0), "alerta", "alertas")} avaliados).`); recarregar(); }
     catch (e) { toast(mensagemErro(e), "erro"); }
   };
   return (
@@ -130,7 +130,7 @@ function BlocoTarefas({ titulo, tarefas, motivo }: { titulo: string; tarefas: Ta
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium">{t.codigo} · {t.titulo}</span><PrioridadeBadge prioridade={t.prioridade} />
               </div>
-              <p className="text-xs text-terra-700">{t.responsavel.nome} · prazo {fData(t.prazo)}{t.em_atraso && <span className="text-alerta"> · {t.dias_atraso} dia(s) de atraso</span>}</p>
+              <p className="text-xs text-terra-700">{t.responsavel.nome} · prazo {fData(t.prazo)}{t.em_atraso && <span className="text-alerta"> · {pl(t.dias_atraso, "dia", "dias")} de atraso</span>}</p>
               {motivo && t.motivo_bloqueio && <p className="text-xs mt-1 text-alerta">Motivo: {t.motivo_bloqueio}</p>}
             </Link></li>
           ))}

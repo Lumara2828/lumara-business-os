@@ -5,8 +5,9 @@ import { useAuth } from "../auth/AuthContext";
 import { avisarMudanca } from "../components/Layout";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, Kpi, Modal, Seccao, Vazio } from "../components/ui";
-import { ESTADOS_LANCAMENTO, fData, fMoeda, FORMAS_PAGAMENTO, hojeIso, MESES, NATUREZAS, fPct } from "../lib/formato";
+import { ESTADOS_LANCAMENTO, fData, fMoeda, FORMAS_PAGAMENTO, hojeIso, MESES, NATUREZAS, fPct, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
 interface Categoria { id: string; nome: string; tipo: string; natureza: string; fixa: boolean; activa: boolean }
@@ -100,7 +101,7 @@ function Resultados() {
               {linha("Outras receitas", r.outras_receitas_kz, a.outras_receitas_kz)}
               {linha("Resultado operacional", r.resultado_kz, a.resultado_kz, true)}
             </tbody></table>
-          {r.vendas_sem_custo_registado > 0 && <p className="text-xs text-aviso mt-2">{r.vendas_sem_custo_registado} saída(s) de venda sem custo registado: o custo dos produtos vendidos está subestimado.</p>}
+          {r.vendas_sem_custo_registado > 0 && <p className="text-xs text-aviso mt-2">{pl(r.vendas_sem_custo_registado, "saída", "saídas")} de venda sem custo registado: o custo dos produtos vendidos está subestimado.</p>}
           <p className="text-xs text-terra-700 mt-2">Fora do resultado: compras para stock {fMoeda(r.fora_do_resultado.compras_stock_kz)} · investimentos {fMoeda(r.fora_do_resultado.investimentos_kz)}.</p>
         </Seccao>
         <Seccao titulo="Fluxo de caixa do mês">
@@ -228,12 +229,12 @@ function FormLancamento({ lanc, aoFechar, aoGuardar }: { lanc?: Lanc; aoFechar: 
           <option value="">Escolher…</option>{cats.dados?.filter((c) => c.tipo === f.tipo && c.activa).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
         <div className="sm:col-span-2"><label className="rotulo" htmlFor="l-desc">Descrição *</label><input id="l-desc" className="campo" value={f.descricao} onChange={(e) => m("descricao", e.target.value)} /></div>
         <div><label className="rotulo" htmlFor="l-valor">Valor (Kz) *</label><input id="l-valor" type="number" min={0} step="any" className="campo" value={f.valor_kz} onChange={(e) => m("valor_kz", e.target.value)} /></div>
-        <div><label className="rotulo">Mês de competência (data)</label><input type="date" className="campo" value={f.data_competencia} onChange={(e) => m("data_competencia", e.target.value)} /></div>
-        <div><label className="rotulo">Vencimento</label><input type="date" className="campo" value={f.data_vencimento} onChange={(e) => m("data_vencimento", e.target.value)} /></div>
+        <div><label className="rotulo">Mês de competência (data)</label><CampoData className="campo" value={f.data_competencia} onChange={(e) => m("data_competencia", e.target.value)} /></div>
+        <div><label className="rotulo">Vencimento</label><CampoData className="campo" value={f.data_vencimento} onChange={(e) => m("data_vencimento", e.target.value)} /></div>
         <div><label className="rotulo">Referência (factura)</label><input className="campo" value={f.referencia} onChange={(e) => m("referencia", e.target.value)} /></div>
         <div className="sm:col-span-2"><label className="rotulo">Justificação</label><textarea rows={2} className="campo" value={f.justificacao} onChange={(e) => m("justificacao", e.target.value)} /></div>
         {ceo && !lanc && <label className="sm:col-span-2 flex gap-2 text-sm"><input type="checkbox" className="accent-folha-600" checked={f.paga} onChange={(e) => m("paga", e.target.checked)} />Já foi paga/recebida</label>}
-        {f.paga && <><div><label className="rotulo">Data do pagamento</label><input type="date" className="campo" max={hojeIso()} value={f.data_pagamento} onChange={(e) => m("data_pagamento", e.target.value)} /></div>
+        {f.paga && <><div><label className="rotulo">Data do pagamento</label><CampoData className="campo" max={hojeIso()} value={f.data_pagamento} onChange={(e) => m("data_pagamento", e.target.value)} /></div>
           <div><label className="rotulo">Forma</label><select className="campo" value={f.forma_pagamento} onChange={(e) => m("forma_pagamento", e.target.value)}>{Object.entries(FORMAS_PAGAMENTO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div></>}
         {erro && <p className="sm:col-span-2 text-sm text-alerta">{erro}</p>}
         <div className="sm:col-span-2 flex justify-end gap-2"><button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button><button className="btn-primario">{ceo ? "Guardar" : "Propor"}</button></div>
@@ -309,7 +310,7 @@ function Fixas() {
     catch (e) { toast(mensagemErro(e), "erro"); }
   };
   const gerar = async () => {
-    try { const r = await api.post<{ criadas: number }>(`/financas/despesas-fixas/gerar?ano=${d.getFullYear()}&mes=${d.getMonth() + 1}`); toast(r.criadas ? `${r.criadas} despesa(s) do mês criada(s) em contas a pagar.` : "As despesas fixas deste mês já existiam.", "info"); }
+    try { const r = await api.post<{ criadas: number }>(`/financas/despesas-fixas/gerar?ano=${d.getFullYear()}&mes=${d.getMonth() + 1}`); toast(r.criadas ? `${pl(r.criadas, "despesa do mês criada", "despesas do mês criadas")} em contas a pagar.` : "As despesas fixas deste mês já existiam.", "info"); }
     catch (e) { toast(mensagemErro(e), "erro"); }
   };
   return (

@@ -5,7 +5,7 @@ import type { Indicadores, Tarefa } from "../api/types";
 import { avisarMudanca } from "../components/Layout";
 import { useToast } from "../components/Toast";
 import { Carregando, ErroCaixa, EstadoBadge, Seccao } from "../components/ui";
-import { fData, fDataHora, hojeIso, ROTULO_FUNCAO, segundaDe, somarDias, fPct } from "../lib/formato";
+import { fData, fDataHora, hojeIso, ROTULO_FUNCAO, segundaDe, somarDias, fPct, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 
 interface Linha { id: string; codigo: string; titulo: string; responsavel: string; prazo: string; estado: Tarefa["estado"];
@@ -27,7 +27,7 @@ export default function Rotina() {
   const gerar = async () => {
     try {
       const r = await api.post<{ criadas: number; ja_existentes: number }>("/responsabilidades/gerar-tarefas-semana", { semana_inicio: semana });
-      toast(r.criadas ? `${r.criadas} tarefa(s) recorrente(s) criada(s) e atribuída(s).` : `Nada a criar: ${r.ja_existentes} tarefa(s) já existiam.`, r.criadas ? "sucesso" : "info");
+      toast(r.criadas ? `${pl(r.criadas, "tarefa recorrente criada e atribuída", "tarefas recorrentes criadas e atribuídas")}.` : `Nada a criar: ${pl(r.ja_existentes, "tarefa", "tarefas")} já existiam.`, r.criadas ? "sucesso" : "info");
       avisarMudanca(); recarregar();
     } catch (e) { toast(mensagemErro(e), "erro"); }
   };

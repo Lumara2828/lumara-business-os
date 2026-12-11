@@ -8,7 +8,7 @@ import TarefaDetalhe from "../components/TarefaDetalhe";
 import TarefaForm from "../components/TarefaForm";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, EstadoBadge, PrioridadeBadge, Vazio } from "../components/ui";
-import { dataLocal, DIAS_SEMANA, ESTADOS, fData, hojeIso, isoData, MESES, PRIORIDADES } from "../lib/formato";
+import { dataLocal, DIAS_SEMANA, ESTADOS, fData, hojeIso, isoData, MESES, PRIORIDADES, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 
 type Vista = "kanban" | "lista" | "calendario";
@@ -69,7 +69,7 @@ export default function Tarefas() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="titulo-pagina">Tarefas</h1>
-          <p className="text-sm text-terra-700">{pode("tarefas.ver_todas") ? "Todas as tarefas da equipa" : "As suas tarefas"} · {tarefas.length} resultado(s)</p>
+          <p className="text-sm text-terra-700">{pode("tarefas.ver_todas") ? "Todas as tarefas da equipa" : "As suas tarefas"} · {pl(tarefas.length, "resultado", "resultados")}</p>
         </div>
         <div className="flex gap-2">
           <div className="inline-flex rounded-xl border border-linho bg-white p-1" role="tablist" aria-label="Vista">

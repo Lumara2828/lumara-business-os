@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { Anexo, Comentario, Estado, Historico, Tarefa } from "../api/types";
-import { ESTADOS, fData, fDataHora, fTamanho, relativo } from "../lib/formato";
+import { ESTADOS, fData, fDataHora, fTamanho, relativo, pl } from "../lib/formato";
 import { mensagemErro } from "../lib/useDados";
 import { avisarMudanca } from "./Layout";
 import InstrucoesTarefa from "./InstrucoesTarefa";
@@ -56,7 +56,8 @@ export default function TarefaDetalhe({ id, aoFechar, aoMudar }: Props) {
     if (!t) return;
     if (estado === "bloqueada") return setPedido({ estado, titulo: "Motivo do bloqueio", obrigatorio: true });
     if (estado === "aguardar_aprovacao") return setPedido({ estado, titulo: "Submeter para aprovação", obrigatorio: false });
-    executar(() => api.post(`/tarefas/${t.id}/estado`, { estado, versao: t.versao }), "Estado actualizado.");
+    // «Começar» deixa a janela aberta (a pessoa vai trabalhar na tarefa); as outras decisões fecham-na.
+    executar(() => api.post(`/tarefas/${t.id}/estado`, { estado, versao: t.versao }), estado === "em_andamento" ? "Tarefa iniciada." : "Estado actualizado.", estado !== "em_andamento");
   };
 
   const confirmarPedido = () => {
@@ -92,6 +93,17 @@ export default function TarefaDetalhe({ id, aoFechar, aoMudar }: Props) {
     catch (e) { toast(mensagemErro(e), "erro"); }
   };
 
+  /** Melhoria nº 26: o próximo passo natural, num botão grande no topo. */
+  const proximo = (): { estado: Estado; rotulo: string } | null => {
+    if (!t || !t.permissoes.mudar_estado || t.pedido_estado === "pendente") return null;
+    const ceo = t.permissoes.reatribuir;
+    const fim = t.requer_aprovacao && !ceo ? { estado: "aguardar_aprovacao" as Estado, rotulo: "Submeter para aprovação" } : { estado: "concluida" as Estado, rotulo: "Concluir tarefa" };
+    if (t.estado === "nao_iniciada") return { estado: "em_andamento", rotulo: "Começar" };
+    if (t.estado === "bloqueada") return { estado: "em_andamento", rotulo: "Retomar" };
+    if (t.estado === "em_andamento") return fim;
+    return null;
+  };
+
   const transicoes = (): Estado[] => {
     if (!t) return [];
     const ceo = t.permissoes.reatribuir;
@@ -108,7 +120,7 @@ export default function TarefaDetalhe({ id, aoFechar, aoMudar }: Props) {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <EstadoBadge estado={t.estado} /><PrioridadeBadge prioridade={t.prioridade} />
-            {t.em_atraso && <span className="rounded-full bg-alerta/10 text-alerta px-2 py-0.5 text-xs font-medium">{t.dias_atraso} dia(s) em atraso</span>}
+            {t.em_atraso && <span className="rounded-full bg-alerta/10 text-alerta px-2 py-0.5 text-xs font-medium">{pl(t.dias_atraso, "dia", "dias")} em atraso</span>}
             {t.requer_aprovacao && <span className="rounded-full bg-amber-50 text-aviso px-2 py-0.5 text-xs">Requer aprovação</span>}
             {t.pedido_estado === "pendente" && <span className="rounded-full bg-amber-50 text-aviso px-2 py-0.5 text-xs font-medium">Pedido de {t.criado_por.nome} — por responder</span>}
             {t.pedido_estado === "aceite" && <span className="rounded-full bg-folha-50 text-folha-700 px-2 py-0.5 text-xs">Pedido aceite</span>}
@@ -117,17 +129,36 @@ export default function TarefaDetalhe({ id, aoFechar, aoMudar }: Props) {
             <Demo ativo={t.is_demo} />
           </div>
 
+          {(() => {
+            const p = proximo();
+            const ceo = t.permissoes.reatribuir;
+            if (p) return (
+              <div className="flex flex-wrap items-center gap-2">
+                <button className="btn-primario !px-6 !py-3 text-base" disabled={ocupado} onClick={() => mudarEstado(p.estado)}>{p.rotulo}</button>
+                {t.estado === "nao_iniciada" && t.requer_aprovacao && !ceo && <span className="text-xs text-terra-700">No fim, submete para a CEO aprovar.</span>}
+                {t.estado === "em_andamento" && <button className="btn-fantasma text-sm" disabled={ocupado} onClick={() => mudarEstado("bloqueada")}>Estou bloqueada</button>}
+              </div>
+            );
+            if (t.estado === "aguardar_aprovacao" && !t.permissoes.aprovar) return <p className="rounded-xl bg-amber-50 border border-aviso/20 p-3 text-sm">Submetida — a aguardar a aprovação da CEO.</p>;
+            return null;
+          })()}
+
           {t.estado === "bloqueada" && t.motivo_bloqueio && (
             <div className="rounded-xl bg-red-50 border border-alerta/20 p-3 text-sm"><b className="text-alerta">Bloqueio:</b> {t.motivo_bloqueio}</div>
           )}
 
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-            <Info r="Responsável" v={t.responsavel.nome} /><Info r="Criada por" v={t.criado_por.nome} />
-            <Info r="Início" v={fData(t.data_inicio)} /><Info r="Prazo" v={fData(t.prazo)} />
-            <Info r="Categoria" v={t.categoria?.nome ?? "—"} /><Info r="Criada em" v={fData(t.criada_em)} />
-            <Info r="Concluída em" v={fDataHora(t.concluida_em)} />
-            <Info r="No prazo?" v={t.concluida_no_prazo === null ? "—" : t.concluida_no_prazo ? "Sim" : "Não"} />
+            <Info r="Responsável" v={t.responsavel.nome} /><Info r="Prazo" v={fData(t.prazo)} />
+            <Info r="Criada por" v={t.criado_por.nome} /><Info r="Início" v={fData(t.data_inicio)} />
           </dl>
+          <details className="text-sm group">
+            <summary className="cursor-pointer text-terra-700 hover:text-cacau select-none">Mais detalhes</summary>
+            <dl className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Info r="Categoria" v={t.categoria?.nome ?? "—"} /><Info r="Criada em" v={fData(t.criada_em)} />
+              <Info r="Concluída em" v={fDataHora(t.concluida_em)} />
+              <Info r="No prazo?" v={t.concluida_no_prazo === null ? "—" : t.concluida_no_prazo ? "Sim" : "Não"} />
+            </dl>
+          </details>
           {t.descricao && <p className="text-sm whitespace-pre-wrap bg-white rounded-xl border border-linho p-3">{t.descricao}</p>}
           {t.resultado_esperado && <p className="text-sm"><span className="text-terra-700">Resultado esperado:</span> {t.resultado_esperado}</p>}
           {t.permissoes.responder_pedido && (
@@ -148,7 +179,7 @@ export default function TarefaDetalhe({ id, aoFechar, aoMudar }: Props) {
             </>}
             {t.permissoes.mudar_estado && t.pedido_estado !== "pendente" && (
               <label className="flex items-center gap-2 text-sm">
-                <span className="text-terra-700">Mudar estado:</span>
+                <span className="text-terra-700">Outro estado:</span>
                 <select className="campo !w-auto" value="" disabled={ocupado} onChange={(e) => e.target.value && mudarEstado(e.target.value as Estado)}>
                   <option value="">Escolher…</option>
                   {transicoes().map((e) => <option key={e} value={e}>{ESTADOS.find((x) => x.valor === e)!.rotulo}</option>)}

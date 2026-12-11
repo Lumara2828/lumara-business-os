@@ -4,9 +4,10 @@ import type { EncomendaV, PrecoV, UtilizadorResumo } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, Kpi, Modal, Seccao, Vazio } from "../components/ui";
-import { fData, fMoeda, fQtd, hojeIso } from "../lib/formato";
+import { fData, fMoeda, fQtd, hojeIso, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 import { EstadoEnc, NovaEncomenda } from "./Vendas";
+import CampoData from "../components/CampoData";
 
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
 interface EventoL { id: string; nome: string; data_inicio: string; data_fim: string; local: string; objectivo: string; estado: string;
@@ -68,8 +69,8 @@ function FormEvento({ ev, aoFechar, aoGuardar }: { ev?: EventoD; aoFechar: () =>
     <Modal aberto aoFechar={aoFechar} titulo={ev ? "Editar evento" : "Novo evento"} largura="max-w-2xl">
       <form onSubmit={submeter} className="grid sm:grid-cols-2 gap-3" noValidate>
         <div className="sm:col-span-2"><label className="rotulo" htmlFor="ev-nome">Nome *</label><input id="ev-nome" className="campo" value={f.nome} onChange={(e) => m("nome", e.target.value)} /></div>
-        <div><label className="rotulo">Início</label><input type="date" className="campo" value={f.data_inicio} onChange={(e) => m("data_inicio", e.target.value)} /></div>
-        <div><label className="rotulo">Fim</label><input type="date" className="campo" value={f.data_fim} onChange={(e) => m("data_fim", e.target.value)} /></div>
+        <div><label className="rotulo">Início</label><CampoData className="campo" value={f.data_inicio} onChange={(e) => m("data_inicio", e.target.value)} /></div>
+        <div><label className="rotulo">Fim</label><CampoData className="campo" value={f.data_fim} onChange={(e) => m("data_fim", e.target.value)} /></div>
         <div><label className="rotulo" htmlFor="ev-local">Local *</label><input id="ev-local" className="campo" value={f.local} onChange={(e) => m("local", e.target.value)} /></div>
         <div><label className="rotulo">Responsável</label><select className="campo" value={f.responsavel_id} onChange={(e) => m("responsavel_id", e.target.value)}>
           <option value="">Eu</option>{membros.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>
@@ -128,7 +129,7 @@ function DetalheEvento({ id, aoFechar, aoMudar }: { id: string; aoFechar: () => 
         </div>}
         {ev.vendas.facturacao_kz !== undefined && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Kpi titulo="Vendas no evento" valor={fMoeda(ev.vendas.facturacao_kz)} detalhe={`${ev.vendas.encomendas} venda(s)`} />
+            <Kpi titulo="Vendas no evento" valor={fMoeda(ev.vendas.facturacao_kz)} detalhe={`${pl(ev.vendas.encomendas, "venda", "vendas")}`} />
             <Kpi titulo="Recebido" valor={fMoeda(ev.vendas.recebido_kz)} />
             <Kpi titulo="Meta de vendas" valor={ev.meta_vendas_kz ? fMoeda(ev.meta_vendas_kz) : "—"} detalhe={ev.vendas.meta_atingida_pct ? `${ev.vendas.meta_atingida_pct.replace(".", ",")}% atingida` : ""} />
             {ev.rentabilidade && <Kpi titulo="Resultado do evento" valor={fMoeda(ev.rentabilidade.resultado_kz)} tom={Number(ev.rentabilidade.resultado_kz) >= 0 ? "bom" : "alerta"}
@@ -179,7 +180,7 @@ function DetalheEvento({ id, aoFechar, aoMudar }: { id: string; aoFechar: () => 
         )}
         {!!vendas.dados?.length && <Seccao titulo="Vendas registadas"><ul className="divide-y divide-linho/60">{vendas.dados.map((e) => (
           <li key={e.id} className="py-1.5 flex justify-between gap-2"><span>{e.codigo} · {e.cliente.nome}</span><span className="flex gap-2 items-center">{e.total_kz && fMoeda(e.total_kz)}<EstadoEnc e={e.estado} /></span></li>))}</ul></Seccao>}
-        {(ev.resultados || ev.contactos_obtidos !== null) && <p><b>Resultados:</b> {ev.resultados ?? "—"}{ev.contactos_obtidos !== null ? ` · ${ev.contactos_obtidos} contacto(s)` : ""}</p>}
+        {(ev.resultados || ev.contactos_obtidos !== null) && <p><b>Resultados:</b> {ev.resultados ?? "—"}{ev.contactos_obtidos !== null ? ` · ${pl(ev.contactos_obtidos, "contacto", "contactos")}` : ""}</p>}
       </div>
       {editar && <FormEvento ev={ev} aoFechar={() => setEditar(false)} aoGuardar={() => { setEditar(false); recarregar(); aoMudar(); }} />}
       {venda && <NovaEncomenda rapida eventoId={ev.id} aoFechar={() => setVenda(false)} aoGuardar={() => { setVenda(false); recarregar(); vendas.recarregar(); }} />}

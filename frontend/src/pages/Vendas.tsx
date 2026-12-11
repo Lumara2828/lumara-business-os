@@ -6,8 +6,9 @@ import { useAuth } from "../auth/AuthContext";
 import { avisarMudanca } from "../components/Layout";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, Kpi, Modal, Seccao, Vazio } from "../components/ui";
-import { CANAIS, ESTADOS_ENCOMENDA, ESTADOS_PAGAMENTO, fData, fDataHora, fMoeda, FORMAS_PAGAMENTO, fQtd, hojeIso, somarDias, fPct } from "../lib/formato";
+import { CANAIS, ESTADOS_ENCOMENDA, ESTADOS_PAGAMENTO, fData, fDataHora, fMoeda, FORMAS_PAGAMENTO, fQtd, hojeIso, somarDias, fPct, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
 type Aba = "encomendas" | "clientes" | "relatorios" | "precos";
@@ -126,7 +127,7 @@ function NovaEncomenda({ rapida, aoFechar, aoGuardar, eventoId }: { rapida: bool
                 <option value="">Escolher…</option>
                 {precos.dados?.map((p) => <option key={p.artigo.id} value={p.artigo.id} disabled={!p.preco_kz}>
                   {limpa(p.artigo.nome)} — {p.preco_kz ? fMoeda(p.preco_kz) : "sem preço"} · {p.kit ? (p.kit.limite ? `kit limitado a ${Number(p.kit.limite)}` : "kit") : `${fQtd(p.disponivel)} em stock`}</option>)}</select>
-              <input type="number" min={1} step="any" className="campo !w-24" aria-label="Quantidade" value={l.quantidade} onChange={(e) => setLinhas(linhas.map((x, k) => k === n ? { ...x, quantidade: e.target.value } : x))} />
+              <input type="number" min={1} step={1} className="campo !w-24" aria-label="Quantidade" value={l.quantidade} onChange={(e) => setLinhas(linhas.map((x, k) => k === n ? { ...x, quantidade: e.target.value } : x))} />
               <button type="button" className="btn-fantasma" aria-label="Remover" onClick={() => setLinhas(linhas.filter((_, k) => k !== n))}>✕</button>
               {pr[l.artigo_id]?.kit && (
                 <div className="basis-full w-full pl-2 border-l-2 border-folha-300 space-y-1">
@@ -146,7 +147,7 @@ function NovaEncomenda({ rapida, aoFechar, aoGuardar, eventoId }: { rapida: bool
         </div>
         <div><label className="rotulo">Desconto (Kz)</label><input type="number" min={0} step="any" className="campo" value={f.desconto_kz} onChange={(e) => setF({ ...f, desconto_kz: e.target.value })} /></div>
         {rapida ? <div><label className="rotulo">Valor recebido (vazio = total)</label><input type="number" min={0} step="any" className="campo" value={f.valor_pago_kz} onChange={(e) => setF({ ...f, valor_pago_kz: e.target.value })} /></div> : <>
-          <div><label className="rotulo">Entrega prevista</label><input type="date" className="campo" value={f.data_prevista} onChange={(e) => setF({ ...f, data_prevista: e.target.value })} /></div>
+          <div><label className="rotulo">Entrega prevista</label><CampoData className="campo" min={hojeIso()} value={f.data_prevista} onChange={(e) => setF({ ...f, data_prevista: e.target.value })} /></div>
           <div><label className="rotulo">Tipo</label><select className="campo" value={f.tipo_entrega} onChange={(e) => setF({ ...f, tipo_entrega: e.target.value })}>
             <option value="levantamento">Levantamento</option><option value="entrega">Entrega ao domicílio</option></select></div>
           {f.tipo_entrega === "entrega" && <>
@@ -208,7 +209,7 @@ function DetalheEncomenda({ id, aoFechar, aoMudar }: { id: string; aoFechar: () 
           {e.desconto_requer_aprovacao && pode("precos.alterar") && <button className="btn-primario" disabled={ocupado} onClick={() => accao(() => api.post(`/vendas/encomendas/${e.id}/aprovar-desconto`), "Desconto aprovado.")}>Aprovar desconto</button>}
           {e.estado === "recebida" && <button className="btn-secundario" disabled={ocupado} onClick={() => estado("em_preparacao")}>Iniciar preparação</button>}
           {["recebida", "em_preparacao"].includes(e.estado) && <button className="btn-secundario" disabled={ocupado || faltas} onClick={() => estado("pronta")}>Marcar como pronta</button>}
-          {e.estado === "pronta" && <button className="btn-primario" disabled={ocupado} onClick={() => confirm("Confirmar a entrega? Dá saída do stock.") && estado("entregue")}>Marcar como entregue</button>}
+          {(e.estado === "pronta" || (e.canal === "feira" && ["recebida", "em_preparacao"].includes(e.estado))) && <button className="btn-primario" disabled={ocupado} onClick={() => confirm("Confirmar a entrega? Dá saída do stock.") && estado("entregue")}>Marcar como entregue</button>}
           {vendas && e.estado !== "cancelada" && Number(e.em_divida_kz) > 0 && <button className="btn-secundario" onClick={() => setPag({ valor: e.em_divida_kz!, forma: e.forma_pagamento ?? "multicaixa_express", referencia: "", motivo: "" })}>Registar pagamento</button>}
           {vendas && e.cliente.whatsapp && <button className="btn-secundario" onClick={whatsapp}>Mensagem WhatsApp</button>}
           {vendas && e.estado === "entregue" && <button className="btn-fantasma" onClick={() => setDevol(true)}>Registar devolução</button>}
@@ -376,18 +377,18 @@ function Relatorios() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 items-end">
-        <div><label className="rotulo">De</label><input type="date" className="campo" value={de} onChange={(e) => setDe(e.target.value)} /></div>
-        <div><label className="rotulo">Até</label><input type="date" className="campo" value={ate} onChange={(e) => setAte(e.target.value)} /></div>
+        <div><label className="rotulo">De</label><CampoData className="campo" value={de} onChange={(e) => setDe(e.target.value)} /></div>
+        <div><label className="rotulo">Até</label><CampoData className="campo" value={ate} onChange={(e) => setAte(e.target.value)} /></div>
         <div><label className="rotulo">Agrupar por</label><select className="campo" value={agrupar} onChange={(e) => setAgrupar(e.target.value)}><option value="dia">Dia</option><option value="semana">Semana</option><option value="mes">Mês</option></select></div>
       </div>
       {erro && <ErroCaixa texto={erro} />}
       {!r ? <Carregando /> : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Kpi titulo="Facturação (entregues)" valor={fMoeda(r.indicadores.facturacao_kz)} detalhe={`${r.indicadores.encomendas_entregues} encomenda(s) entregue(s)`} />
+            <Kpi titulo="Facturação (entregues)" valor={fMoeda(r.indicadores.facturacao_kz)} detalhe={`${pl(r.indicadores.encomendas_entregues, "encomenda entregue", "encomendas entregues")}`} />
             <Kpi titulo="Recebido" valor={fMoeda(r.indicadores.recebido_kz)} tom="bom" detalhe="Pagamentos registados no período" />
             <Kpi titulo="Por receber (total)" valor={fMoeda(r.por_receber.total_kz)} tom={Number(r.por_receber.total_kz) > 0 ? "aviso" : "bom"} detalhe={`${r.por_receber.itens.filter((i) => i.atrasado).length} com mais de ${r.por_receber.dias_cobranca} dias`} />
-            <Kpi titulo="Valor médio por encomenda" valor={r.indicadores.ticket_medio_kz ? fMoeda(r.indicadores.ticket_medio_kz) : "—"} detalhe={`${r.indicadores.clientes_compradoras} cliente(s) · ${r.indicadores.clientes_novas} nova(s)`} />
+            <Kpi titulo="Valor médio por encomenda" valor={r.indicadores.ticket_medio_kz ? fMoeda(r.indicadores.ticket_medio_kz) : "—"} detalhe={`${pl(r.indicadores.clientes_compradoras, "cliente", "clientes")} · ${pl(r.indicadores.clientes_novas, "nova", "novas")}`} />
           </div>
           <Seccao titulo="Facturação e recebimentos" accao={<button className="btn-fantasma text-xs" onClick={() => setTabela(!tabela)}>{tabela ? "Ver gráfico" : "Ver tabela"}</button>}>
             {!r.serie.length ? <p className="text-sm text-terra-700">Sem vendas no período.</p> : tabela ? (
@@ -418,7 +419,7 @@ function Relatorios() {
               <ul className="text-sm divide-y divide-linho/60">{r.por_canal.map((c) => <li key={c.canal} className="py-1.5 flex justify-between"><span>{CANAIS[c.canal]}</span><span>{c.encomendas} · {fMoeda(c.valor_kz)}</span></li>)}</ul>}</Seccao>
             <Seccao titulo="Contas a receber">{!r.por_receber.itens.length ? <p className="text-sm text-terra-700">Nada por receber.</p> :
               <ul className="text-sm divide-y divide-linho/60">{r.por_receber.itens.map((i) => <li key={i.id} className="py-1.5 flex justify-between gap-2"><span>{i.codigo} · {i.cliente}</span>
-                <span className={i.atrasado ? "text-alerta font-medium" : "text-terra-700"}>{fMoeda(i.em_divida_kz)} · {i.dias} dia(s)</span></li>)}</ul>}</Seccao>
+                <span className={i.atrasado ? "text-alerta font-medium" : "text-terra-700"}>{fMoeda(i.em_divida_kz)} · {pl(i.dias, "dia", "dias")}</span></li>)}</ul>}</Seccao>
           </div>
         </>
       )}
@@ -455,7 +456,7 @@ function Precos() {
         <Modal aberto aoFechar={() => setEd(null)} titulo={`Preço — ${limpa(ed.artigo.nome)}`}>
           <div className="space-y-3">
             <div><label className="rotulo">Novo preço (Kz)</label><input type="number" min={0} step="any" className="campo" value={v.preco} onChange={(e) => setV({ ...v, preco: e.target.value })} /></div>
-            <div><label className="rotulo">Em vigor a partir de</label><input type="date" className="campo" value={v.desde} onChange={(e) => setV({ ...v, desde: e.target.value })} /></div>
+            <div><label className="rotulo">Em vigor a partir de</label><CampoData className="campo" value={v.desde} onChange={(e) => setV({ ...v, desde: e.target.value })} /></div>
             <div><label className="rotulo">Motivo</label><input className="campo" value={v.motivo} onChange={(e) => setV({ ...v, motivo: e.target.value })} /></div>
             <div className="flex justify-end gap-2"><button className="btn-secundario" onClick={() => setEd(null)}>Cancelar</button><button className="btn-primario" disabled={v.preco === ""} onClick={guardar}>Guardar</button></div>
           </div>

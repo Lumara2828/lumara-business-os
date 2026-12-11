@@ -88,11 +88,12 @@ def _financas_resumo(db: Session, ini, fim, ini_ant, fim_ant) -> dict:
     def soma(i, f):
         chaves = ("facturacao_liquida_kz", "custo_mercadorias_vendidas_kz", "margem_bruta_kz", "despesas_total_kz", "perdas_stock_kz", "resultado_kz")
         tot = {k: Decimal(0) for k in chaves}
-        incompleto = False
+        incompleto, sem_custo = False, set()
         a, m = i.year, i.month
         while (a, m) <= (f.year, f.month):
             r = fin.resultados(db, a, m)
             incompleto = incompleto or not r["completo"]
+            sem_custo.update(r["produtos_sem_custo"])
             for k in chaves:
                 tot[k] += Decimal(r[k])
             a, m = (a + 1, 1) if m == 12 else (a, m + 1)
@@ -100,6 +101,7 @@ def _financas_resumo(db: Session, ini, fim, ini_ant, fim_ant) -> dict:
         out = {k: str(v) for k, v in tot.items()}
         out["margem_lucro_pct"] = str((tot["resultado_kz"] / fact * 100).quantize(Decimal("0.1"))) if fact and not incompleto else None
         out["completo"] = not incompleto
+        out["produtos_sem_custo"] = sorted(sem_custo)
         return out
     cp = fin.contas_a_pagar(db)
     meta = config.obter(db, "meta_facturacao_mensal_kz")
@@ -296,3 +298,51 @@ def excepcoes(ctx: Contexto = Depends(requer(P.EXCEPCOES_VER)), db: Session = De
     }
     total = sum(len(v) for v in seccoes.values())
     return {"total": total, "dias_atraso_alerta_ceo": dias_ceo, "seccoes": seccoes, "data": formatar_data(d)}
+
+
+@router.get("/dados-em-falta")
+def dados_em_falta(ctx: Contexto = Depends(requer(P.DASHBOARD_EXECUTIVO)), db: Session = Depends(get_db)):
+    """Melhoria nº 34: o que falta registar para os números (margens, resultado, avisos) ficarem completos."""
+    from app.modules.financas import service as fin
+    from app.modules.producao.models import FichaTecnica
+    from app.modules.stock.models import Artigo
+    from app.modules.vendas import service as vendas_svc
+    from app.modules.vendas.models import Cliente
+
+    artigos = db.scalars(select(Artigo).where(Artigo.activo.is_(True)).order_by(Artigo.nome)).all()
+    precos = vendas_svc.precos_actuais(db)
+    com_ficha = set(db.scalars(select(FichaTecnica.produto_id).where(FichaTecnica.activa.is_(True))))
+    nome = lambda a: a.nome  # noqa: E731
+    grupos = []
+
+    def grupo(chave, titulo, porque, onde, ligacao, itens):
+        if itens:
+            grupos.append({"chave": chave, "titulo": titulo, "porque": porque, "onde": onde, "ligacao": ligacao,
+                           "total": len(itens), "itens": itens[:50]})
+
+    vendaveis = [a for a in artigos if a.categoria in ("produto_acabado", "kit")]
+    grupo("sem_preco", "Produtos sem preço de venda", "Não podem ser vendidos nem aparecem no catálogo.",
+          "Vendas → Preços", "/vendas", [nome(a) for a in vendaveis if a.id not in precos])
+    grupo("sem_ficha", "Produtos sem ficha técnica activa", "Sem ficha não há ordens de produção nem custo de produção calculado.",
+          "Produção → Fichas técnicas", "/producao",
+          [nome(a) for a in artigos if a.categoria in ("produto_acabado", "intermedio") and a.id not in com_ficha])
+    grupo("sem_custo", "Matérias-primas e embalagens sem custo", "O custo das fichas técnicas e a margem ficam incompletos.",
+          "Stock → registar uma entrada com custo (ou editar o artigo)", "/stock",
+          [nome(a) for a in artigos if a.categoria in ("materia_prima", "embalagem") and a.custo_unitario is None])
+    r = fin.resultados(db, hoje().year, hoje().month)
+    grupo("vendas_sem_custo", "Vendas deste mês sem custo registado", "O resultado operacional e a margem de lucro ficam por calcular.",
+          "Stock → entrada/produção com custo para estes produtos", "/stock", r["produtos_sem_custo"])
+    grupo("sem_minimo", "Artigos sem stock mínimo", "Sem mínimo, o sistema não avisa quando o stock está a acabar.",
+          "Stock → editar o artigo", "/stock", [nome(a) for a in artigos if a.categoria != "kit" and not a.stock_minimo])
+    clientes = db.scalars(select(Cliente).where(Cliente.activo.is_(True), Cliente.telefone.is_(None), Cliente.whatsapp.is_(None),
+                                                Cliente.email.is_(None), Cliente.nome != "Venda avulsa (sem registo)").order_by(Cliente.nome)).all()
+    grupo("clientes_sem_contacto", "Clientes sem contacto", "Não é possível avisar da entrega nem enviar novidades.",
+          "Vendas → Clientes", "/vendas", [c.nome for c in clientes])
+    config_falta = []
+    if not config.obter(db, "meta_facturacao_mensal_kz"):
+        config_falta.append("Meta de facturação mensal")
+    if not (config.obter(db, "contacto_telefone") or config.obter(db, "contacto_email")):
+        config_falta.append("Contactos públicos da Lumara (telefone ou email)")
+    grupo("definicoes", "Definições por preencher", "Usadas no painel, no catálogo e na página de entrada.",
+          "Definições", "/definicoes", config_falta)
+    return {"grupos": grupos, "total": sum(g["total"] for g in grupos)}

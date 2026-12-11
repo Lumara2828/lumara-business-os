@@ -9,19 +9,21 @@ import { Carregando, Demo, ErroCaixa, Kpi, Modal, PrioridadeBadge, Vazio } from 
 import { fData, fDataHora, fMoeda, fQtd, hojeIso, somarDias } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 import { Rastreabilidade } from "./Stock";
+import CampoData from "../components/CampoData";
 
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
 const COR_ESTADO: Record<string, string> = { planeada: "bg-areia text-terra-700", em_curso: "bg-folha-100 text-folha-700",
   concluida: "bg-folha-50 text-folha-600", cancelada: "bg-linho text-terra-700" };
 
 interface Resumo { estado: { planeadas: number; em_curso: number; atrasadas: number; nao_conformidades_abertas: number };
-  ordens_abertas: Ordem[]; produtos_abaixo_minimo: { id: string; nome: string; unidade: string; disponivel: string; stock_minimo: string }[] }
+  ordens_abertas: Ordem[]; produtos_abaixo_minimo: { id: string; nome: string; unidade: string; disponivel: string; stock_minimo: string;
+    ficha_id: string | null; em_ordens_abertas: string; quantidade_sugerida: string | null }[] }
 
 export default function Producao() {
   const { pode } = useAuth();
   const [aba, setAba] = useState<"ordens" | "fichas" | "nc">("ordens");
   const [filtro, setFiltro] = useState("abertas");
-  const [nova, setNova] = useState<{ fichaId?: string } | null>(null);
+  const [nova, setNova] = useState<{ fichaId?: string; quantidade?: string } | null>(null);
   const [ordem, setOrdem] = useState<string | null>(null);
   const resumo = useDados(() => api.get<Resumo>("/producao/resumo"));
   const ordens = useDados(() => api.get<Ordem[]>("/producao/ordens", { estado: filtro || undefined }), [filtro]);
@@ -44,7 +46,19 @@ export default function Producao() {
       )}
       {r && r.produtos_abaixo_minimo.length > 0 && (
         <div className="cartao p-4 border-aviso/40 bg-amber-50/60 text-sm">
-          <b>A produzir (abaixo do stock mínimo):</b> {r.produtos_abaixo_minimo.map((p) => `${limpa(p.nome)} (${fQtd(p.disponivel, p.unidade)} / mín. ${fQtd(p.stock_minimo, p.unidade)})`).join(" · ")}
+          <p className="font-semibold mb-2">A produzir (abaixo do stock mínimo)</p>
+          <ul className="divide-y divide-aviso/20">
+            {r.produtos_abaixo_minimo.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className="flex-1 min-w-48">{limpa(p.nome)} <span className="text-terra-700">— {fQtd(p.disponivel, p.unidade)} / mín. {fQtd(p.stock_minimo, p.unidade)}
+                  {Number(p.em_ordens_abertas) > 0 && ` · ${fQtd(p.em_ordens_abertas, p.unidade)} já em ordens abertas`}</span></span>
+                {!p.ficha_id ? <span className="text-xs text-terra-700">Sem ficha técnica activa</span>
+                  : !p.quantidade_sugerida ? <span className="text-xs text-folha-700">Ordens abertas cobrem o mínimo</span>
+                  : pode("producao.ordens") && <button className="btn-secundario !py-1" onClick={() => setNova({ fichaId: p.ficha_id!, quantidade: p.quantidade_sugerida! })}>
+                    Criar ordem de {fQtd(p.quantidade_sugerida, p.unidade)}</button>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       <div className="flex gap-1 border-b border-linho" role="tablist">
@@ -73,18 +87,18 @@ export default function Producao() {
       )}
       {aba === "fichas" && <Fichas aoProduzir={(id) => setNova({ fichaId: id })} />}
       {aba === "nc" && <NaoConformidades />}
-      {nova && <NovaOrdem fichaId={nova.fichaId} aoFechar={() => setNova(null)} aoGuardar={(id) => { setNova(null); recarregar(); setOrdem(id); }} />}
+      {nova && <NovaOrdem fichaId={nova.fichaId} quantidade={nova.quantidade} aoFechar={() => setNova(null)} aoGuardar={(id) => { setNova(null); recarregar(); setOrdem(id); }} />}
       {ordem && <DetalheOrdem id={ordem} aoFechar={() => setOrdem(null)} aoMudar={recarregar} />}
     </div>
   );
 }
 
-function NovaOrdem({ fichaId, aoFechar, aoGuardar }: { fichaId?: string; aoFechar: () => void; aoGuardar: (id: string) => void }) {
+function NovaOrdem({ fichaId, quantidade, aoFechar, aoGuardar }: { fichaId?: string; quantidade?: string; aoFechar: () => void; aoGuardar: (id: string) => void }) {
   const { pode, perfil } = useAuth();
   const toast = useToast();
   const fichas = useDados(() => api.get<Ficha[]>("/producao/fichas"));
   const membros = useDados(() => api.get<UtilizadorResumo[]>("/equipa/membros"));
-  const [f, setF] = useState({ ficha_id: fichaId ?? "", quantidade_planeada: "", responsavel_id: "", data_inicio: hojeIso(), data_prevista: somarDias(hojeIso(), 2), notas: "", criar_tarefa: true });
+  const [f, setF] = useState({ ficha_id: fichaId ?? "", quantidade_planeada: quantidade ?? "", responsavel_id: "", data_inicio: hojeIso(), data_prevista: somarDias(hojeIso(), 2), notas: "", criar_tarefa: true });
   const [nec, setNec] = useState<{ pode_produzir: boolean; linhas: { artigo: { nome: string; unidade: string }; necessario: string; disponivel: string; falta: string }[] } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const ficha = fichas.dados?.find((x) => x.id === f.ficha_id);
@@ -113,8 +127,8 @@ function NovaOrdem({ fichaId, aoFechar, aoGuardar }: { fichaId?: string; aoFecha
         <div><label className="rotulo">Responsável</label>
           <select className="campo" value={f.responsavel_id || perfil!.id} disabled={!pode("tarefas.delegar")} onChange={(e) => setF({ ...f, responsavel_id: e.target.value })}>
             {membros.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>
-        <div><label className="rotulo">Início</label><input type="date" className="campo" value={f.data_inicio} onChange={(e) => setF({ ...f, data_inicio: e.target.value })} /></div>
-        <div><label className="rotulo">Conclusão prevista</label><input type="date" className="campo" value={f.data_prevista} onChange={(e) => setF({ ...f, data_prevista: e.target.value })} /></div>
+        <div><label className="rotulo">Início</label><CampoData className="campo" value={f.data_inicio} onChange={(e) => setF({ ...f, data_inicio: e.target.value })} /></div>
+        <div><label className="rotulo">Conclusão prevista</label><CampoData className="campo" value={f.data_prevista} onChange={(e) => setF({ ...f, data_prevista: e.target.value })} /></div>
         <div className="sm:col-span-2"><label className="rotulo">Notas</label><input className="campo" value={f.notas} onChange={(e) => setF({ ...f, notas: e.target.value })} /></div>
         <label className="sm:col-span-2 flex gap-2 text-sm"><input type="checkbox" className="accent-folha-600" checked={f.criar_tarefa} onChange={(e) => setF({ ...f, criar_tarefa: e.target.checked })} />Criar tarefa ligada (aparece no Kanban e conclui-se com a ordem)</label>
         <div className="sm:col-span-2">
@@ -185,7 +199,7 @@ function DetalheOrdem({ id, aoFechar, aoMudar }: { id: string; aoFechar: () => v
             accao(() => api.post(`/producao/ordens/${o.id}/concluir`, { quantidade_produzida: c.quantidade_produzida, numero_lote: c.numero_lote || null, validade: c.validade || null, notas: c.notas || null }), "Ordem concluída: lote criado e stock actualizado."); }}>
             <div><label className="rotulo" htmlFor="op-prod">Quantidade efectivamente produzida *</label><input id="op-prod" type="number" min={0} step="any" className="campo" value={c.quantidade_produzida} onChange={(e) => setC({ ...c, quantidade_produzida: e.target.value })} /></div>
             <div><label className="rotulo">N.º de lote (vazio = automático)</label><input className="campo" value={c.numero_lote} onChange={(e) => setC({ ...c, numero_lote: e.target.value })} /></div>
-            <div><label className="rotulo">Validade (vazio = segundo a ficha)</label><input type="date" className="campo" value={c.validade} onChange={(e) => setC({ ...c, validade: e.target.value })} /></div>
+            <div><label className="rotulo">Validade (vazio = segundo a ficha)</label><CampoData className="campo" value={c.validade} onChange={(e) => setC({ ...c, validade: e.target.value })} /></div>
             <div><label className="rotulo">Notas</label><input className="campo" value={c.notas} onChange={(e) => setC({ ...c, notas: e.target.value })} /></div>
             <p className="sm:col-span-2 text-xs text-terra-700">Os materiais são consumidos segundo a ficha técnica para a quantidade planeada; a diferença para a produzida fica registada como rendimento.</p>
             <div className="sm:col-span-2 flex justify-end gap-2"><button type="button" className="btn-secundario" onClick={() => setConcluir(false)}>Voltar</button><button className="btn-primario" disabled={ocupado}>Confirmar conclusão</button></div>

@@ -7,6 +7,7 @@ import { mensagemErro } from "../lib/useDados";
 import { avisarMudanca } from "./Layout";
 import { useToast } from "./Toast";
 import { Modal } from "./ui";
+import CampoData from "./CampoData";
 
 interface Props { aberto: boolean; aoFechar: () => void; aoGuardar: (t: Tarefa) => void; tarefa?: Tarefa | null; prazoInicial?: string }
 
@@ -106,11 +107,11 @@ export default function TarefaForm({ aberto, aoFechar, aoGuardar, tarefa, prazoI
         </div>
         <div>
           <label className="rotulo" htmlFor="t-ini">Data de início</label>
-          <input id="t-ini" type="date" className="campo" value={f.data_inicio} onChange={(e) => mudar("data_inicio", e.target.value)} />
+          <CampoData id="t-ini" className="campo" value={f.data_inicio} onChange={(e) => mudar("data_inicio", e.target.value)} />
         </div>
         <div>
           <label className="rotulo" htmlFor="t-prazo">Prazo *</label>
-          <input id="t-prazo" type="date" className="campo" value={f.prazo} min={tarefa ? undefined : hojeIso()}
+          <CampoData id="t-prazo" className="campo" value={f.prazo} min={tarefa ? undefined : hojeIso()}
             onChange={(e) => mudar("prazo", e.target.value)} />
         </div>
         <div>

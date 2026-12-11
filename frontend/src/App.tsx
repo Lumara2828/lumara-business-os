@@ -22,6 +22,7 @@ import Painel from "./pages/Painel";
 import Procedimentos from "./pages/Procedimentos";
 import Producao from "./pages/Producao";
 import RelatorioMensal from "./pages/RelatorioMensal";
+import DadosEmFalta from "./pages/DadosEmFalta";
 import Responsabilidades from "./pages/Responsabilidades";
 import Rotina from "./pages/Rotina";
 import Stock from "./pages/Stock";
@@ -63,6 +64,7 @@ export default function App() {
         <Route path="a-minha-funcao" element={<MinhaFuncao />} />
         <Route path="ausencias" element={<Ausencias />} />
         <Route path="relatorio" element={<Protegida permissao="financas.ver"><RelatorioMensal /></Protegida>} />
+        <Route path="dados-em-falta" element={<Protegida permissao="dashboard.executivo"><DadosEmFalta /></Protegida>} />
         <Route path="automacoes" element={<Protegida permissao="configuracao.gerir"><Automacoes /></Protegida>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

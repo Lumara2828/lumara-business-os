@@ -10,8 +10,8 @@ const PW = "Lumara-Demo-2026";
 const browser = await chromium.launch();
 const erros = [];
 
-async function sessao(email, viewport = { width: 1440, height: 900 }) {
-  const ctx = await browser.newContext({ viewport, locale: "pt-PT" });
+async function sessao(email, viewport = { width: 1440, height: 900 }, locale = "pt-PT") {
+  const ctx = await browser.newContext({ viewport, locale });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => erros.push(`${email}: ${e.message}`));
   p.on("console", (m) => m.type() === "error" && !m.text().includes("401") && erros.push(`${email}: ${m.text()}`));
@@ -23,12 +23,24 @@ async function sessao(email, viewport = { width: 1440, height: 900 }) {
   return p;
 }
 const foto = (p, n) => p.screenshot({ path: `${PASTA}/${n}.png`, fullPage: true });
+// nº 30: o menu está agrupado; abre o grupo se a ligação estiver escondida.
+async function menu(p, nome) {
+  const abrirMenu = p.locator("button[aria-label='Abrir menu']");
+  if (await abrirMenu.isVisible()) { await abrirMenu.click(); await p.waitForTimeout(300); }
+  const ligacao = p.locator("nav a", { hasText: nome }).first();
+  for (let i = 0; i < 6 && !(await ligacao.isVisible()); i++) {
+    const fechado = p.locator("nav button[aria-expanded='false']").first();
+    if (!(await fechado.count())) break;
+    await fechado.click();
+  }
+  await ligacao.click();
+}
 
 // --- CEO ---
 const luisa = await sessao("luisa@demo.lumara.ao");
 await luisa.waitForSelector("text=Como está a Lumara?");
 await foto(luisa, "01-painel-ceo");
-await luisa.click("nav >> text=Tarefas");
+await menu(luisa, "Tarefas");
 await luisa.waitForSelector("section[aria-label='Bloqueada']");
 await foto(luisa, "02-kanban");
 await luisa.click("role=tab[name='Lista']");
@@ -42,7 +54,9 @@ await luisa.click("role=tab[name='Kanban']");
 // Criar e delegar uma tarefa à Maira, com aprovação
 await luisa.click("text=+ Nova tarefa");
 await luisa.fill("#t-titulo", "E2E: legenda para publicação de óleo corporal");
-const amanha = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+// nº 35: os campos de data escrevem-se em DD/MM/AAAA (o valor interno continua ISO).
+const dataPt = (dias) => { const d = new Date(Date.now() + dias * 86400000); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
+const amanha = dataPt(2);
 await luisa.fill("#t-prazo", amanha);
 const opcaoMaira = await luisa.locator("#t-resp option", { hasText: "Maira" }).getAttribute("value");
 await luisa.selectOption("#t-resp", opcaoMaira);
@@ -52,14 +66,14 @@ await luisa.waitForSelector("role=dialog >> text=E2E: legenda");
 await foto(luisa, "05-detalhe-tarefa");
 await luisa.keyboard.press("Escape");
 
-await luisa.click("nav >> text=Central de Excepções");
+await menu(luisa, "Central de Excepções");
 await luisa.waitForSelector("text=Tarefas bloqueadas");
 await foto(luisa, "06-excepcoes");
-await luisa.click("nav >> text=Rotina semanal");
+await menu(luisa, "Rotina semanal");
 await luisa.click("role=tab[name='Sexta · Revisão']");
 await luisa.waitForSelector("text=Relatório semanal de execução");
 await foto(luisa, "07-relatorio-semanal");
-await luisa.click("nav >> text=Responsabilidades");
+await menu(luisa, "Responsabilidades");
 await luisa.waitForSelector("text=Matriz de decisões");
 await foto(luisa, "08-responsabilidades");
 
@@ -77,7 +91,9 @@ const titulos = await maira.locator("section button p.font-medium").allTextConte
 assert.ok(titulos.length > 0 && !titulos.some((t) => t.includes("sabonetes")), "Maira só vê as suas tarefas");
 await maira.click("text=E2E: legenda para publicação");
 await maira.waitForSelector("role=dialog");
-await maira.selectOption("role=dialog >> select", "aguardar_aprovacao");
+await maira.click("role=dialog >> button:has-text('Começar')"); // nº 26: acção principal em destaque
+await maira.waitForSelector("text=Tarefa iniciada.");
+await maira.click("role=dialog >> button:has-text('Submeter para aprovação')");
 await maira.fill("role=dialog >> textarea[placeholder='Comentário (opcional)']", "Legenda pronta para revisão.");
 await maira.click("role=dialog >> button:has-text('Confirmar')");
 await maira.waitForSelector("role=dialog", { state: "detached" }); // a janela fecha depois de decidir
@@ -109,7 +125,7 @@ await foto(luisa, "11-aprovada-historico");
 
 // --- Produção: comunicar ocorrência ---
 const diana = await sessao("diana@demo.lumara.ao", { width: 820, height: 1180 });
-await diana.click("nav >> text=Ocorrências").catch(async () => { await diana.click("button[aria-label='Abrir menu']"); await diana.click("nav >> text=Ocorrências"); });
+await menu(diana, "Ocorrências");
 await diana.click("text=+ Comunicar");
 await diana.fill("#o-tit", "E2E: óleo de rícino abaixo do mínimo");
 await diana.fill("#o-desc", "Restam 2 litros.");
@@ -189,7 +205,7 @@ await maira.waitForSelector("text=Pré-visualização");
 await foto(maira, "18-importar-excel");
 await maira.click("button:has-text('Importar linhas válidas')");
 await maira.waitForSelector("text=Importação concluída");
-assert.ok(await maira.locator("text=2 conteúdo(s) criado(s)").count() === 1, "Importa as 2 linhas válidas");
+assert.ok(await maira.locator("text=2 conteúdos criados").count() === 1, "Importa as 2 linhas válidas");
 await maira.click("button:has-text('Ver no calendário')");
 await maira.click("role=tab[name='Fluxo de trabalho']");
 await maira.click("text=E2E: ingredientes naturais explicados");
@@ -317,10 +333,10 @@ await luisa.goto(`${BASE}/assistente`);
 await luisa.click("button:has-text('Clientes inactivas')");
 await luisa.waitForSelector("text=sem compras há mais de");
 await foto(luisa, "29-assistente-clientes");
-await luisa.click("nav >> text=Relatório mensal");
+await menu(luisa, "Relatório mensal");
 await luisa.waitForSelector("text=Destaques");
 await foto(luisa, "30-relatorio-mensal");
-await luisa.click("nav >> text=Automações");
+await menu(luisa, "Automações");
 await luisa.click("button:has-text('Executar agora')");
 await luisa.waitForSelector("text=Automações executadas.");
 await foto(luisa, "31-automacoes");
@@ -341,7 +357,7 @@ await luisa.fill("#r-acta", "Revimos as encomendas e a produção da semana.");
 await luisa.click("role=dialog >> button:has-text('+ Decisão')");
 await luisa.fill("role=dialog >> input[placeholder='Decisão']", "E2E: encomendar frascos âmbar");
 await luisa.selectOption("role=dialog >> select[aria-label='Responsável']", { label: "Diana (DEMO)" });
-await luisa.fill("role=dialog >> input[aria-label='Prazo']", new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+await luisa.fill("role=dialog >> input[aria-label='Prazo']", dataPt(3));
 await foto(luisa, "37-acta-reuniao");
 await luisa.click("role=dialog >> button:has-text('Guardar acta')");
 await luisa.waitForSelector("text=Acta registada.");
@@ -411,7 +427,7 @@ await maira.fill("#t-titulo", "E2E: fotografar os kits");
 const optD = await maira.locator("#t-resp option", { hasText: "Diana" }).getAttribute("value");
 await maira.selectOption("#t-resp", optD);
 await maira.waitForSelector("text=Será um pedido");
-await maira.fill("#t-prazo", new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10));
+await maira.fill("#t-prazo", dataPt(4));
 await maira.click("role=dialog >> button:has-text('Criar')");
 await diana.goto(`${BASE}/tarefas`);
 await diana.click("text=E2E: fotografar os kits");
@@ -439,6 +455,38 @@ await diana.selectOption("#email-avisos", "urgentes_resumo");
 await diana.waitForSelector("text=Preferência guardada.");
 await diana.waitForSelector("text=O envio de emails ainda não está ligado");
 await foto(diana, "45-avisos-email");
+
+// --- Teste crítico de 08/12 (nº 26–35) ---
+// nº 34: página de dados em falta (CEO) e nº 30: menu agrupado
+await menu(luisa, "Dados em falta");
+await luisa.waitForSelector("h1:has-text('Dados em falta')");
+await foto(luisa, "46-dados-em-falta");
+// nº 33: criar ordem a partir do alerta «A produzir», com quantidade sugerida
+await diana.goto(`${BASE}/producao`);
+await diana.waitForSelector("h1:has-text('Produção')");
+await diana.waitForSelector("text=A produzir (abaixo do stock mínimo)", { timeout: 8000 }).catch(() => {});
+const criarOrdem = diana.locator("button:has-text('Criar ordem de')").first();
+if (await criarOrdem.count()) {
+  await criarOrdem.click();
+  await diana.waitForSelector("role=dialog >> text=Nova ordem de produção");
+  assert.ok(Number(await diana.locator("#op-qtd").first().inputValue()) > 0, "A ordem abre com a quantidade sugerida");
+  await foto(diana, "47-ordem-sugerida");
+  await diana.keyboard.press("Escape");
+}
+// nº 35: datas em DD/MM/AAAA mesmo num aparelho em inglês
+const en = await sessao("maira@demo.lumara.ao", { width: 390, height: 844 }, "en-US");
+await en.goto(`${BASE}/tarefas`);
+await en.click("button:has-text('+ Nova tarefa')");
+await en.waitForSelector("role=dialog >> #t-prazo");
+const prazo = en.locator("#t-prazo");
+await prazo.click();
+await prazo.pressSequentially("25122030", { delay: 30 });
+await en.waitForFunction(() => document.querySelector("#t-prazo")?.value === "25/12/2030", null, { timeout: 5000 }).catch(() => {});
+assert.equal(await prazo.inputValue(), "25/12/2030", "A data escreve-se como DD/MM/AAAA");
+await en.click("role=dialog >> button[aria-label='Escolher no calendário'] >> nth=1");
+await en.waitForSelector("role=dialog[name='Calendário'] >> text=Dezembro 2030");
+await foto(en, "48-calendario-en");
+await en.context().close();
 
 await browser.close();
 assert.deepEqual(erros, [], `Erros na consola: ${erros.join("\n")}`);

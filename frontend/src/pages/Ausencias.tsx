@@ -6,6 +6,7 @@ import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, Modal, Seccao, Vazio } from "../components/ui";
 import { fData, hojeIso } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 interface Ausencia {
   id: string; pessoa: { id: string; nome: string; funcao: string }; substituta: { id: string; nome: string } | null;
@@ -121,8 +122,8 @@ function FormAusencia({ ceo, aoFechar, aoGuardar }: { ceo: boolean; aoFechar: ()
         {ceo && <div className="sm:col-span-2"><label className="rotulo" htmlFor="a-pessoa">Pessoa ausente</label>
           <select id="a-pessoa" className="campo" value={f.utilizador_id} onChange={(e) => m("utilizador_id", e.target.value)}>
             {membros.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>}
-        <div><label className="rotulo" htmlFor="a-ini">De</label><input id="a-ini" type="date" className="campo" value={f.inicio} onChange={(e) => m("inicio", e.target.value)} /></div>
-        <div><label className="rotulo" htmlFor="a-fim">Até (inclusive)</label><input id="a-fim" type="date" className="campo" value={f.fim} onChange={(e) => m("fim", e.target.value)} /></div>
+        <div><label className="rotulo" htmlFor="a-ini">De</label><CampoData id="a-ini" className="campo" value={f.inicio} onChange={(e) => m("inicio", e.target.value)} /></div>
+        <div><label className="rotulo" htmlFor="a-fim">Até (inclusive)</label><CampoData id="a-fim" className="campo" value={f.fim} onChange={(e) => m("fim", e.target.value)} /></div>
         <div><label className="rotulo" htmlFor="a-mot">Motivo</label><select id="a-mot" className="campo" value={f.motivo} onChange={(e) => m("motivo", e.target.value)}>
           {MOTIVOS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select></div>
         <div><label className="rotulo" htmlFor="a-sub">{ceo ? "Substituta" : "Substituta sugerida"}</label>

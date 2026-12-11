@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { avisarMudanca } from "../components/Layout";
 import { useToast } from "../components/Toast";
 import { Carregando, ErroCaixa, Seccao } from "../components/ui";
-import { fDataHora } from "../lib/formato";
+import { fDataHora, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 
 interface Automacao {
@@ -17,9 +17,9 @@ const INTEGRACOES = ["Instagram", "Facebook", "WhatsApp Business", "Canva", "Met
 function descreverResultado(r: Record<string, unknown> | null): string {
   if (!r) return "—";
   if (typeof r.motivo === "string") return `Nada a enviar (${r.motivo}).`;
-  if (typeof r.enviados === "number") return `${r.enviados} notificação(ões) enviada(s).`;
+  if (typeof r.enviados === "number") return `${pl(r.enviados, "notificação enviada", "notificações enviadas")}.`;
   const total = Object.values(r).reduce<number>((s, v) => s + (typeof v === "number" ? v : 0), 0);
-  return `${total} alerta(s) verificados.`;
+  return `${pl(total, "alerta", "alertas")} verificados.`;
 }
 
 export default function Automacoes() {

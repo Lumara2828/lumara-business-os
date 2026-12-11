@@ -92,6 +92,7 @@ def concluir(db: Session, ctx: Contexto, o: OrdemProducao, quantidade_produzida:
         raise ErroNegocio("estado_invalido", "Esta ordem já foi concluída ou cancelada.")
     if quantidade_produzida <= 0:
         raise ErroNegocio("quantidade_invalida", "Indique a quantidade produzida. Se nada foi produzido, cancele a ordem.")
+    stock.exigir_inteiro(o.produto, quantidade_produzida, "A quantidade produzida")
     ficha = o.ficha
     # 1. Verificação prévia de todos os ingredientes (tudo ou nada).
     bloqueados = sorted({i.artigo_id for i in ficha.ingredientes} | {o.produto_id}, key=str)

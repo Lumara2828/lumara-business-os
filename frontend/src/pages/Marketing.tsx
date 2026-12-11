@@ -6,8 +6,9 @@ import AssistenteIA from "../components/AssistenteIA";
 import ConteudoDetalhe, { EstadoConteudoBadge } from "../components/ConteudoDetalhe";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, Kpi, Modal, Seccao, Vazio } from "../components/ui";
-import { CATEGORIAS_CONTEUDO, COR_CATEGORIA, DIAS_SEMANA, ESTADOS_CONTEUDO, fData, FORMATOS, fMoeda, hojeIso, isoData, MESES, PLATAFORMAS, fPct } from "../lib/formato";
+import { CATEGORIAS_CONTEUDO, COR_CATEGORIA, DIAS_SEMANA, ESTADOS_CONTEUDO, fData, FORMATOS, fMoeda, hojeIso, isoData, MESES, PLATAFORMAS, fPct, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 type Aba = "calendario" | "fluxo" | "campanhas" | "desempenho" | "ideias" | "importar" | "marca" | "integracoes";
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
@@ -36,7 +37,7 @@ export default function Marketing() {
       </div>
       {ceo && !!pendentes.dados?.length && (
         <button className="cartao w-full p-3 text-left border-aviso/40 bg-amber-50/70 text-sm" onClick={() => setAba("fluxo")}>
-          <b>{pendentes.dados.length} conteúdo(s) a aguardar a sua aprovação</b> — abrir o fluxo de trabalho</button>
+          <b>{pl(pendentes.dados.length, "conteúdo", "conteúdos")} a aguardar a sua aprovação</b> — abrir o fluxo de trabalho</button>
       )}
       <div className="flex gap-1 overflow-x-auto border-b border-linho" role="tablist">
         {abas.map(([k, r]) => <button key={k} role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
@@ -95,7 +96,7 @@ function MixPilares({ mix }: { mix: Mix }) {
               <div className="h-2 rounded-full" style={{ width: `${Math.min(p.pct ?? 0, 100)}%`, background: COR_CATEGORIA[p.id] }} />
               <div className="absolute -top-0.5 h-3 w-0.5 bg-terra-700" style={{ left: `${p.alvo_pct}%` }} title={`Alvo ${p.alvo_pct}%`} />
             </div>
-            <span className="text-terra-700">{p.conteudos} conteúdo(s)</span>
+            <span className="text-terra-700">{pl(p.conteudos, "conteúdo", "conteúdos")}</span>
           </div>);
       })}</div>
       {mix.avisos.length > 0 && <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
@@ -163,7 +164,7 @@ function Fluxo({ conteudos, aoAbrir }: { conteudos: Conteudo[]; aoAbrir: (id: st
                 <p className="text-sm font-medium leading-snug">{limpa(c.tema)}</p>
                 <p className="text-xs text-terra-700 mt-1">{fData(c.data_publicacao)} · {PLATAFORMAS[c.plataforma]} · {FORMATOS[c.formato]}</p>
                 <p className="text-xs text-terra-700">{c.responsavel.nome}</p>
-                {c.alertas.length > 0 && <p className="text-[11px] text-alerta mt-1">⚠ {c.alertas.length} alerta(s) de alegações</p>}
+                {c.alertas.length > 0 && <p className="text-[11px] text-alerta mt-1">⚠ {pl(c.alertas.length, "alerta", "alertas")} de alegações</p>}
               </button>))}
               {!lista.length && <p className="text-xs text-terra-500 text-center py-4">—</p>}</div>
           </section>);
@@ -187,16 +188,16 @@ function Desempenho() {
         <td className="text-right">{x.com_metricas ? x.alcance.toLocaleString("pt-PT") : "—"}</td><td className="text-right">{fPct(x.envolvimento_pct)}</td></tr>)}</tbody></table>);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 items-end"><div><label className="rotulo">De</label><input type="date" className="campo" value={de} onChange={(e) => setDe(e.target.value)} /></div>
-        <div><label className="rotulo">Até</label><input type="date" className="campo" value={ate} onChange={(e) => setAte(e.target.value)} /></div></div>
+      <div className="flex flex-wrap gap-2 items-end"><div><label className="rotulo">De</label><CampoData className="campo" value={de} onChange={(e) => setDe(e.target.value)} /></div>
+        <div><label className="rotulo">Até</label><CampoData className="campo" value={ate} onChange={(e) => setAte(e.target.value)} /></div></div>
       {erro && <ErroCaixa texto={erro} />}
       {!d ? <Carregando /> : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Kpi titulo="Publicados / planeados" valor={`${d.publicados}/${d.planeados}`} detalhe={d.execucao_pct === null ? "" : `${d.execucao_pct}% das datas passadas cumpridas`} />
-            <Kpi titulo="Alcance total" valor={d.alcance_total.toLocaleString("pt-PT")} detalhe={d.sem_metricas ? `${d.sem_metricas} publicado(s) sem métricas` : "Todas as métricas registadas"} />
+            <Kpi titulo="Alcance total" valor={d.alcance_total.toLocaleString("pt-PT")} detalhe={d.sem_metricas ? `${pl(d.sem_metricas, "publicado", "publicados")} sem métricas` : "Todas as métricas registadas"} />
             <Kpi titulo="Em revisão" valor={d.em_revisao} tom={d.em_revisao ? "aviso" : "bom"} />
-            <Kpi titulo="Atrasados" valor={d.atrasados} tom={d.atrasados ? "alerta" : "bom"} detalhe={`${d.ia_assistidos} assistido(s) por IA`} />
+            <Kpi titulo="Atrasados" valor={d.atrasados} tom={d.atrasados ? "alerta" : "bom"} detalhe={`${pl(d.ia_assistidos, "assistido", "assistidos")} por IA`} />
           </div>
           <Seccao titulo="Mix de pilares no período"><MixPilares mix={d.mix_pilares} /></Seccao>
           <div className="grid lg:grid-cols-2 gap-4">
@@ -231,7 +232,7 @@ function Campanhas() {
             <div className="flex justify-between gap-2"><h3 className="font-medium">{limpa(k.nome)}</h3><span className="flex gap-1"><Demo ativo={k.is_demo} /><span className={`rounded-full px-2 py-0.5 text-xs ${COR[k.estado]}`}>{k.estado}</span></span></div>
             <p className="text-terra-700">{fData(k.data_inicio)} a {fData(k.data_fim)} · {k.responsavel.nome} · {k.canais.map((c) => PLATAFORMAS[c] ?? c).join(", ") || "sem canais"}</p>
             <p>{k.objectivo}</p>
-            <p className="text-xs text-terra-700">{k.conteudos} conteúdo(s), {k.conteudos_publicados} publicado(s){k.orcamento_kz !== null ? ` · orçamento ${fMoeda(k.orcamento_kz)}` : ""}</p>
+            <p className="text-xs text-terra-700">{pl(k.conteudos, "conteúdo", "conteúdos")}, {pl(k.conteudos_publicados, "publicado", "publicados")}{k.orcamento_kz !== null ? ` · orçamento ${fMoeda(k.orcamento_kz)}` : ""}</p>
             <div className="flex flex-wrap gap-2 pt-1">
               {k.estado === "proposta" && pode("marketing.aprovar_publicacao") && <button className="btn-primario" onClick={() => estado(k, "aprovada")}>Aprovar</button>}
               {k.estado === "aprovada" && <button className="btn-secundario" onClick={() => estado(k, "activa")}>Activar</button>}
@@ -265,8 +266,8 @@ function FormCampanha({ k, aoFechar, aoGuardar }: { k: Campanha | null; aoFechar
       <form onSubmit={submeter} className="grid sm:grid-cols-2 gap-3" noValidate>
         <div className="sm:col-span-2"><label className="rotulo">Nome *</label><input className="campo" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></div>
         <div className="sm:col-span-2"><label className="rotulo">Objectivo *</label><textarea className="campo" rows={2} value={f.objectivo} onChange={(e) => setF({ ...f, objectivo: e.target.value })} /></div>
-        <div><label className="rotulo">Início</label><input type="date" className="campo" value={f.data_inicio} onChange={(e) => setF({ ...f, data_inicio: e.target.value })} /></div>
-        <div><label className="rotulo">Fim</label><input type="date" className="campo" value={f.data_fim} onChange={(e) => setF({ ...f, data_fim: e.target.value })} /></div>
+        <div><label className="rotulo">Início</label><CampoData className="campo" value={f.data_inicio} onChange={(e) => setF({ ...f, data_inicio: e.target.value })} /></div>
+        <div><label className="rotulo">Fim</label><CampoData className="campo" value={f.data_fim} onChange={(e) => setF({ ...f, data_fim: e.target.value })} /></div>
         <div className="sm:col-span-2"><label className="rotulo">Público-alvo</label><input className="campo" value={f.publico_alvo} onChange={(e) => setF({ ...f, publico_alvo: e.target.value })} /></div>
         <div className="sm:col-span-2"><label className="rotulo">Mensagem-chave</label><input className="campo" value={f.mensagem_chave} onChange={(e) => setF({ ...f, mensagem_chave: e.target.value })} /></div>
         <fieldset className="sm:col-span-2"><legend className="rotulo">Canais</legend><div className="flex flex-wrap gap-3 text-sm">{Object.entries(PLATAFORMAS).map(([c, r]) => (
@@ -306,7 +307,7 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
     const fd = new FormData(); fd.append("ficheiro", ficheiro); fd.append("folha", folha); fd.append("ano", ano);
     fd.append("mapeamento", JSON.stringify(m)); fd.append("padroes", JSON.stringify(padroes));
     setOcupado(true);
-    try { const r = await api.upload<typeof res & object>("/marketing/importar/confirmar", fd); setRes(r); toast(`${r.criados} conteúdo(s) importado(s).`); }
+    try { const r = await api.upload<typeof res & object>("/marketing/importar/confirmar", fd); setRes(r); toast(`${pl(r.criados, "conteúdo importado", "conteúdos importados")}.`); }
     catch (e) { toast(mensagemErro(e), "erro"); } finally { setOcupado(false); }
   };
   return (
@@ -324,7 +325,7 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
       {ocupado && <Carregando texto="A ler o ficheiro…" />}
       {a && !res && (
         <>
-          <Seccao titulo={`2. Confirmar colunas (${a.total_linhas} linha(s), cabeçalho na linha ${a.linha_cabecalho})`}>
+          <Seccao titulo={`2. Confirmar colunas (${pl(a.total_linhas, "linha", "linhas")}, cabeçalho na linha ${a.linha_cabecalho})`}>
             {a.folhas.length > 1 && <div className="mb-3"><label className="rotulo">Folha</label><select className="campo !w-auto" value={folha} onChange={(e) => { setFolha(e.target.value); ficheiro && analisar(ficheiro, e.target.value); }}>
               {a.folhas.map((x) => <option key={x}>{x}</option>)}</select></div>}
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">{a.colunas.map((c) => (
@@ -352,7 +353,7 @@ function Importar({ aoImportar }: { aoImportar: () => void }) {
       )}
       {res && (
         <Seccao titulo="Importação concluída">
-          <p className="text-sm">{res.criados} conteúdo(s) criado(s) (lote {res.lote}). {res.ignoradas.length} linha(s) ignorada(s).</p>
+          <p className="text-sm">{pl(res.criados, "conteúdo criado", "conteúdos criados")} (lote {res.lote}). {pl(res.ignoradas.length, "linha ignorada", "linhas ignoradas")}.</p>
           {!!res.ignoradas.length && <ul className="mt-2 text-xs text-alerta list-disc pl-5">{res.ignoradas.slice(0, 30).map((i) => <li key={i.linha}>Linha {i.linha}: {i.erros.join("; ")}</li>)}</ul>}
           <button className="btn-primario mt-3" onClick={aoImportar}>Ver no calendário</button>
         </Seccao>

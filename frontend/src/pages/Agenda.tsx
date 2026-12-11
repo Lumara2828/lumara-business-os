@@ -7,6 +7,7 @@ import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, Modal, Seccao } from "../components/ui";
 import { fData, hojeIso, isoData, MESES } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 export interface Reuniao {
   id: string; titulo: string; tipo: string; tipo_rotulo: string; data: string; hora: string; duracao_min: number;
@@ -117,7 +118,7 @@ function FormReuniao({ data, r, aoFechar, aoGuardar }: { data: string; r?: Reuni
         <div><label className="rotulo" htmlFor="r-tipo">Tipo</label><select id="r-tipo" className="campo" value={f.tipo} onChange={(e) => m("tipo", e.target.value)}>
           {tipos.filter(([v]) => v !== "equipa" || pode("tarefas.delegar")).map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></div>
         <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-2"><label className="rotulo" htmlFor="r-data">Data</label><input id="r-data" type="date" className="campo" value={f.data} onChange={(e) => m("data", e.target.value)} /></div>
+          <div className="col-span-2"><label className="rotulo" htmlFor="r-data">Data</label><CampoData id="r-data" className="campo" value={f.data} onChange={(e) => m("data", e.target.value)} /></div>
           <div><label className="rotulo" htmlFor="r-hora">Hora</label><input id="r-hora" type="time" className="campo" value={f.hora} onChange={(e) => m("hora", e.target.value)} /></div>
         </div>
         <div><label className="rotulo" htmlFor="r-dur">Duração (min)</label><input id="r-dur" type="number" min={5} max={600} className="campo" value={f.duracao_min} onChange={(e) => m("duracao_min", Number(e.target.value))} /></div>
@@ -129,7 +130,7 @@ function FormReuniao({ data, r, aoFechar, aoGuardar }: { data: string; r?: Reuni
         <div className="sm:col-span-2"><label className="rotulo" htmlFor="r-ext">Participantes de fora (opcional)</label><input id="r-ext" className="campo" placeholder="Ex.: fornecedor de frascos" value={f.externos} onChange={(e) => m("externos", e.target.value)} /></div>
         <div className="sm:col-span-2"><label className="rotulo" htmlFor="r-ot">Ordem de trabalhos</label><textarea id="r-ot" rows={3} className="campo" value={f.ordem_trabalhos} onChange={(e) => m("ordem_trabalhos", e.target.value)} /></div>
         {!r && <label className="sm:col-span-2 flex flex-wrap items-center gap-2"><input type="checkbox" className="accent-folha-600" checked={f.semanal} onChange={(e) => m("semanal", e.target.checked)} />
-          Repetir todas as semanas até {f.semanal && <input type="date" aria-label="Repetir até" className="campo !w-auto" value={f.semanal_ate} onChange={(e) => m("semanal_ate", e.target.value)} />}</label>}
+          Repetir todas as semanas até {f.semanal && <CampoData aria-label="Repetir até" className="campo !w-auto" value={f.semanal_ate} onChange={(e) => m("semanal_ate", e.target.value)} />}</label>}
         <div className="sm:col-span-2 flex justify-end gap-2"><button type="button" className="btn-secundario" onClick={aoFechar}>Cancelar</button><button className="btn-primario">{r ? "Guardar" : "Marcar"}</button></div>
       </form>
     </Modal>
@@ -178,7 +179,7 @@ function Detalhe({ r, aoFechar, aoMudar }: { r: Reuniao; aoFechar: () => void; a
                 <input className="campo" placeholder="Decisão" value={d.texto} onChange={(e) => setDecisoes(decisoes.map((x, k) => k === i ? { ...x, texto: e.target.value } : x))} />
                 <select className="campo" aria-label="Responsável" value={d.responsavel_id} onChange={(e) => setDecisoes(decisoes.map((x, k) => k === i ? { ...x, responsavel_id: e.target.value } : x))}>
                   <option value="">Sem tarefa</option>{membros.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select>
-                <input type="date" className="campo" aria-label="Prazo" disabled={!d.responsavel_id} value={d.prazo} onChange={(e) => setDecisoes(decisoes.map((x, k) => k === i ? { ...x, prazo: e.target.value } : x))} />
+                <CampoData className="campo" aria-label="Prazo" disabled={!d.responsavel_id} value={d.prazo} onChange={(e) => setDecisoes(decisoes.map((x, k) => k === i ? { ...x, prazo: e.target.value } : x))} />
               </div>))}
             <div className="flex justify-between gap-2"><button className="btn-fantasma" onClick={() => setDecisoes([...decisoes, { texto: "", responsavel_id: "", prazo: "" }])}>+ Decisão</button>
               <button className="btn-primario" disabled={texto.trim().length < 3} onClick={guardarActa}>Guardar acta</button></div>

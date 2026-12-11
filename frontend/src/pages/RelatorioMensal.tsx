@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { Carregando, ErroCaixa, Kpi, Seccao } from "../components/ui";
-import { fData, fMoeda, fQtd, TIPOS_OCORRENCIA, fPct } from "../lib/formato";
+import { fData, fMoeda, fQtd, TIPOS_OCORRENCIA, fPct, pl } from "../lib/formato";
 import { useDados } from "../lib/useDados";
 
 interface Fin {
@@ -78,7 +78,7 @@ function Conteudo({ r }: { r: Relatorio }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi titulo="Facturação líquida" valor={fMoeda(fa.facturacao_liquida_kz)} detalhe={`${r.periodo.anterior}: ${fMoeda(fb.facturacao_liquida_kz)}`} />
         <Kpi titulo="Resultado operacional" valor={fa.completo ? fMoeda(fa.resultado_kz) : "Por fechar"} tom={!fa.completo ? "aviso" : Number(fa.resultado_kz) < 0 ? "alerta" : "neutro"}
-          detalhe={fa.completo ? `Margem de lucro ${pct(fa.margem_lucro_pct)}` : `${fa.vendas_sem_custo_registado} venda(s) sem custo — por fechar`} />
+          detalhe={fa.completo ? `Margem de lucro ${pct(fa.margem_lucro_pct)}` : `${pl(fa.vendas_sem_custo_registado, "venda", "vendas")} sem custo — por fechar`} />
         <Kpi titulo="Cumprimento de prazos" valor={t.cumprimento_pct === null ? "—" : pct(t.cumprimento_pct)}
           detalhe={`${t.concluidas_no_prazo} de ${t.com_prazo} tarefas no prazo · ${t.em_atraso} por concluir`} />
         <Kpi titulo="Conteúdos publicados" valor={`${r.marketing.publicados}/${r.marketing.planeados}`}
@@ -114,7 +114,7 @@ function Conteudo({ r }: { r: Relatorio }) {
               <Linha rotulo="Valor médio por encomenda" a={va.ticket_medio_kz} b={vb.ticket_medio_kz} />
             </tbody>
           </table></div>
-          <p className="text-xs text-terra-700 mt-3">Situação actual: {r.vendas.encomendas_abertas} encomenda(s) em aberto · {fMoeda(r.vendas.por_receber_kz)} por receber.</p>
+          <p className="text-xs text-terra-700 mt-3">Situação actual: {pl(r.vendas.encomendas_abertas, "encomenda", "encomendas")} em aberto · {fMoeda(r.vendas.por_receber_kz)} por receber.</p>
           {r.vendas.top_produtos.length > 0 && (
             <>
               <p className="text-xs uppercase tracking-wide text-terra-500 mt-4 mb-1">Produtos mais vendidos</p>
@@ -147,7 +147,7 @@ function Conteudo({ r }: { r: Relatorio }) {
           )}
           <ul className="mt-3 text-sm space-y-1">
             <li>Não conformidades registadas no mês: {r.producao.nao_conformidades}</li>
-            <li>Situação actual do stock: {r.stock.total_abaixo_minimo} artigo(s) abaixo do mínimo ({r.stock.rupturas} em ruptura), {r.stock.lotes_validade_proxima} lote(s) com validade próxima ({r.stock.lotes_expirados} expirado(s)).</li>
+            <li>Situação actual do stock: {pl(r.stock.total_abaixo_minimo, "artigo", "artigos")} abaixo do mínimo ({r.stock.rupturas} em ruptura), {pl(r.stock.lotes_validade_proxima, "lote", "lotes")} com validade próxima ({pl(r.stock.lotes_expirados, "expirado", "expirados")}).</li>
           </ul>
         </Seccao>
 

@@ -9,7 +9,7 @@ from app.core.audit import registar
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import ErroNegocio
-from app.core.rate_limit import limiter
+from app.core.rate_limit import Janela, limiter
 from app.core.security import hash_password, hash_token, novo_token_sessao, validar_forca_password, verificar_password
 from app.core.tempo import agora
 from app.dependencies import Contexto, contexto_actual
@@ -38,10 +38,17 @@ class MudarPasswordIn(BaseModel):
     password_nova: str = Field(min_length=10, max_length=128)
 
 
+# Por pessoa (IP + email): 10/min. Por IP, um tecto largo para a equipa partilhar a mesma rede.
+LOGIN_POR_CONTA = Janela(10, 60)
+
+
 @router.post("/login", response_model=LoginOut)
-@limiter.limit("10/minute")
+@limiter.limit("60/minute")
 def login(request: Request, dados: LoginIn, db: Session = Depends(get_db)):
     erro = ErroNegocio("credenciais_invalidas", "Email ou palavra-passe incorrectos.", 401)
+    ip = request.client.host if request.client else "?"
+    if not LOGIN_POR_CONTA.permitir(f"{ip}|{dados.email.lower()}"):
+        raise ErroNegocio("demasiados_pedidos", "Demasiadas tentativas seguidas. Aguarde um minuto e tente de novo.", 429)
     u = db.scalar(select(Utilizador).where(func.lower(Utilizador.email) == dados.email.lower()))
     momento = agora()
     if u is not None and u.bloqueado_ate and u.bloqueado_ate > momento:

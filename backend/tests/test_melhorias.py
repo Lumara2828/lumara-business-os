@@ -1,5 +1,6 @@
 """Melhorias pedidas durante a validação (lista «Melhorias» do manual)."""
 from datetime import timedelta
+from decimal import Decimal
 
 from app.core.formato import fkz, fpct
 from app.core.tempo import hoje
@@ -456,3 +457,84 @@ def test_avisos_por_email(equipa, db, monkeypatch):
     n = db.scalar(select(Notificacao).where(Notificacao.titulo == "Ruptura X"))
     db.refresh(n)
     assert n.email_estado == "erro" and n.email_tentativas == 3
+
+
+# --- nº 23–25, 31, 32: teste crítico de 08/12 -------------------------------------
+
+from tests.test_vendas import _enc, loja  # noqa: E402,F401  (fixture)
+
+
+def test_mensagens_de_validacao_em_portugues(equipa, loja):
+    luisa, maira, _ = equipa
+    r = _enc(maira, loja, [(loja["unhas"], 0)])
+    assert r.status_code == 400 and r.json()["mensagem"] == "Quantidade: tem de ser maior que 0.", r.text
+    r = maira.post("/vendas/clientes", {"nome": "Teste", "whatsapp": "abc"})
+    assert r.json()["mensagem"] == "WhatsApp: use só números, espaços e os sinais + ( ) -.", r.text
+    r = maira.post("/vendas/clientes", {"nome": "", "whatsapp": "abc"})
+    texto = r.text.lower()
+    for ingles in ("should", "must", "input", "string", "value error", "field required"):
+        assert ingles not in texto, r.text
+
+
+def test_pesquisa_ignora_acentos(equipa, loja):
+    _, maira, diana = equipa
+    maira.post("/vendas/clientes", {"nome": "Conceição Gonçalves", "localidade": "Benguela"})
+    assert [c["nome"] for c in maira.get("/vendas/clientes", params={"pesquisa": "conceicao"}).json()] == ["Conceição Gonçalves"]
+    nomes = [a["nome"] for a in diana.get("/stock/artigos", params={"pesquisa": "oleo"}).json()]
+    assert "Óleo de unhas" in nomes
+    assert maira.get("/vendas/clientes", params={"pesquisa": "100%"}).json() == []  # caracteres especiais não são curingas
+
+
+def test_quantidades_inteiras_em_unidades(equipa, loja):
+    _, maira, diana = equipa
+    r = _enc(maira, loja, [(loja["unhas"], "0.5")])
+    assert r.status_code == 400 and r.json()["codigo"] == "quantidade_fraccionada", r.text
+    r = diana.post("/stock/movimentos/saida", {"artigo_id": loja["unhas"]["id"], "quantidade": "1.5", "tipo": "perda", "motivo": "Partiu"})
+    assert r.json()["codigo"] == "quantidade_fraccionada", r.text
+    assert _enc(maira, loja, [(loja["unhas"], "2.000")]).status_code == 201
+
+
+def test_encomenda_passa_por_pronta(equipa, loja):
+    _, maira, diana = equipa
+    ontem = (hoje() - timedelta(days=1)).isoformat()
+    r = _enc(maira, loja, [(loja["unhas"], 1)], data_prevista=ontem)
+    assert r.json()["codigo"] == "data_invalida", r.text
+    e = _enc(maira, loja, [(loja["unhas"], 1)]).json()
+    url = f"/vendas/encomendas/{e['id']}"
+    r = diana.post(f"{url}/estado", {"estado": "entregue"})
+    assert r.json()["codigo"] == "encomenda_nao_pronta", r.text
+    assert diana.post(f"{url}/estado", {"estado": "pronta"}).json()["estado"] == "pronta"
+    assert diana.post(f"{url}/estado", {"estado": "entregue"}).json()["estado"] == "entregue"
+    # feira: entrega directa permitida
+    f = _enc(maira, loja, [(loja["unhas"], 1)], canal="feira").json()
+    assert diana.post(f"/vendas/encomendas/{f['id']}/estado", {"estado": "entregue"}).json()["estado"] == "entregue"
+
+
+def test_login_limite_por_pessoa_nao_bloqueia_colegas(api, equipa):
+    from app.modules.auth.router import LOGIN_POR_CONTA
+    LOGIN_POR_CONTA.limpar()
+    for _ in range(10):
+        api.post("/auth/login", json={"email": "ninguem@teste.ao", "password": "errada-errada"})
+    r = api.post("/auth/login", json={"email": "ninguem@teste.ao", "password": "errada-errada"})
+    assert r.status_code == 429 and r.json()["codigo"] == "demasiados_pedidos"
+    luisa = equipa[0]
+    from tests.conftest import PASSWORD
+    r = api.post("/auth/login", json={"email": luisa.email, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+
+
+def test_dados_em_falta_e_ordem_sugerida(equipa, catalogo):
+    from tests.test_stock_producao import _entrada  # noqa: F401
+    luisa, maira, diana = equipa
+    assert maira.get("/dados-em-falta").status_code == 403
+    d = luisa.get("/dados-em-falta").json()
+    chaves = {g["chave"]: g for g in d["grupos"]}
+    assert "sem_preco" in chaves and any("Óleo corporal" in x for x in chaves["sem_preco"]["itens"])
+    assert "definicoes" in chaves and "Meta de facturação mensal" in chaves["definicoes"]["itens"]
+    # nº 33: produto abaixo do mínimo com ficha → quantidade sugerida em lotes inteiros
+    r = diana.get("/producao/resumo").json()
+    p = next(x for x in r["produtos_abaixo_minimo"] if x["id"] == catalogo["produto"]["id"])
+    assert p["ficha_id"] == catalogo["ficha"]["id"]
+    rend = Decimal(catalogo["ficha"]["rendimento"])
+    sug = Decimal(p["quantidade_sugerida"])
+    assert sug >= Decimal(catalogo["produto"]["stock_minimo"]) and sug % rend == 0 and "E" not in p["quantidade_sugerida"]

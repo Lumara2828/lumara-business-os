@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -256,6 +256,7 @@ def criar_ordem(dados: OrdemIn, ctx: Contexto = Depends(requer(P.PRODUCAO_ORDENS
     f = db.get(FichaTecnica, dados.ficha_id)
     if f is None or not f.activa:
         raise ErroNegocio("ficha_invalida", "Ficha técnica inexistente ou inactiva (use a versão em vigor).")
+    stock.exigir_inteiro(f.produto, dados.quantidade_planeada)
     resp_id = dados.responsavel_id or ctx.utilizador.id
     if resp_id != ctx.utilizador.id and not ctx.pode(P.TAREFAS_DELEGAR):
         raise proibido("Só a CEO atribui ordens de produção a outra pessoa.")
@@ -415,7 +416,25 @@ def resumo(ctx: Contexto = Depends(requer(P.STOCK_VER)), db: Session = Depends(g
     abertas = db.scalars(select(OrdemProducao).where(OrdemProducao.estado.in_(("planeada", "em_curso")))
                          .order_by(OrdemProducao.data_prevista)).unique().all()
     abaixo = [(a, q) for a, q in stock.abaixo_minimo(db) if a.categoria in ("produto_acabado", "intermedio")]
+    fichas = {f.produto_id: f for f in db.scalars(select(FichaTecnica).where(FichaTecnica.activa.is_(True)))}
+    em_ordem: dict = {}
+    for o in abertas:
+        em_ordem[o.produto_id] = em_ordem.get(o.produto_id, Decimal(0)) + o.quantidade_planeada
+
+    def sugestao(a, q):
+        """Melhoria nº 33: quanto produzir para voltar ao mínimo, descontando ordens já abertas,
+        arredondado ao rendimento da ficha (lotes inteiros)."""
+        f = fichas.get(a.id)
+        falta = a.stock_minimo - q - em_ordem.get(a.id, Decimal(0))
+        if f is None or falta <= 0:
+            return None
+        lotes = (falta / f.rendimento).to_integral_value(rounding=ROUND_CEILING)
+        total = lotes * f.rendimento
+        return f"{(total if a.unidade != 'un' else total.to_integral_value(rounding=ROUND_CEILING)).normalize():f}"
+
     return {"estado": svc.estado_producao(db), "ordens_abertas": [ordem_saida(ctx, o) for o in abertas],
             "produtos_abaixo_minimo": [{"id": a.id, "nome": a.nome, "unidade": a.unidade, "disponivel": str(q),
-                                        "stock_minimo": str(a.stock_minimo)} for a, q in abaixo],
+                                        "stock_minimo": str(a.stock_minimo), "ficha_id": fichas[a.id].id if a.id in fichas else None,
+                                        "em_ordens_abertas": str(em_ordem.get(a.id, Decimal(0))), "quantidade_sugerida": sugestao(a, q)}
+                                       for a, q in abaixo],
             "semana_ate": hoje() + timedelta(days=6)}

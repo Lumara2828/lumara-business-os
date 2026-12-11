@@ -42,6 +42,8 @@ def _esquema():
 @pytest.fixture(autouse=True)
 def _limpar():
     limiter.enabled = False
+    from app.modules.auth.router import LOGIN_POR_CONTA
+    LOGIN_POR_CONTA.limpar()
     with engine.begin() as c:
         tabelas = [r[0] for r in c.execute(text(
             "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> 'alembic_version'"))]

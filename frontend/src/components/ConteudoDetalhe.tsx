@@ -8,6 +8,7 @@ import AssistenteIA, { textoPlano, type TipoIA } from "./AssistenteIA";
 import { avisarMudanca } from "./Layout";
 import { useToast } from "./Toast";
 import { Carregando, Demo, Modal } from "./ui";
+import CampoData from "./CampoData";
 
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
 type Form = { data_publicacao: string; hora_publicacao: string; plataforma: string; categoria: string; formato: string; tema: string;
@@ -128,7 +129,7 @@ export default function ConteudoDetalhe({ id, dataInicial, inicial, aoFechar, ao
           {aba === "conteudo" && (
             <form onSubmit={guardar} className="grid sm:grid-cols-3 gap-3" noValidate>
               <fieldset disabled={!editavel} className="contents">
-                <div><label className="rotulo" htmlFor="ct-data">Data de publicação *</label><input id="ct-data" type="date" className="campo" value={f.data_publicacao} onChange={(e) => m("data_publicacao", e.target.value)} /></div>
+                <div><label className="rotulo" htmlFor="ct-data">Data de publicação *</label><CampoData id="ct-data" className="campo" value={f.data_publicacao} onChange={(e) => m("data_publicacao", e.target.value)} /></div>
                 <div><label className="rotulo">Hora</label><input type="time" className="campo" value={f.hora_publicacao} onChange={(e) => m("hora_publicacao", e.target.value)} /></div>
                 <div><label className="rotulo">Responsável</label><select className="campo" value={f.responsavel_id || perfil!.id} disabled={!ceo} onChange={(e) => m("responsavel_id", e.target.value)}>
                   {membros.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>

@@ -32,6 +32,12 @@ def q3(v) -> Decimal:
     return Decimal(v).quantize(Q3, rounding=ROUND_HALF_UP)
 
 
+def exigir_inteiro(artigo, quantidade, rotulo: str = "A quantidade") -> None:
+    """Artigos contados à unidade (frascos, kits, sabonetes…) não aceitam frações."""
+    if artigo.unidade == "un" and quantidade is not None and Decimal(quantidade) != Decimal(quantidade).to_integral_value():
+        raise ErroNegocio("quantidade_fraccionada", f"{rotulo} de «{artigo.nome}» tem de ser um número inteiro (conta-se à unidade).")
+
+
 def fmt_qtd(v: Decimal, unidade: str) -> str:
     texto = f"{Decimal(v).normalize():f}".replace(".", ",")
     return f"{texto} {unidade}"
@@ -140,6 +146,8 @@ def registar_entrada(db: Session, ctx: Contexto, artigo_id, d: DadosEntrada, *, 
         raise ErroNegocio("kit_sem_stock", "Os kits não têm stock próprio: o stock sai dos componentes quando o kit é vendido.")
     if d.quantidade <= 0:
         raise ErroNegocio("quantidade_invalida", "A quantidade deve ser positiva.")
+    if tipo == "entrada":
+        exigir_inteiro(artigo, d.quantidade)
     data_mov = d.data_movimento or hoje()
     if data_mov > hoje():
         raise ErroNegocio("data_invalida", "A data do movimento não pode ser futura.")
@@ -172,6 +180,8 @@ def registar_saida(db: Session, ctx: Contexto, artigo_id, quantidade: Decimal, *
     if quantidade <= 0:
         raise ErroNegocio("quantidade_invalida", "A quantidade deve ser positiva.")
     artigo = bloquear_artigo(db, artigo_id)
+    if tipo != "consumo":
+        exigir_inteiro(artigo, quantidade)
     data_mov = data_movimento or hoje()
     if data_mov > hoje():
         raise ErroNegocio("data_invalida", "A data do movimento não pode ser futura.")
@@ -226,6 +236,7 @@ def registar_inventario(db: Session, ctx: Contexto, artigo_id, quantidade_contad
     if not (motivo or "").strip():
         raise ErroNegocio("motivo_obrigatorio", "Indique o motivo/observação da contagem.")
     artigo = bloquear_artigo(db, artigo_id)
+    exigir_inteiro(artigo, quantidade_contada, "A quantidade contada")
     lote = None
     if artigo.controla_lotes:
         if lote_id is not None:

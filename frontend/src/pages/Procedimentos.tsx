@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { avisarMudanca } from "../components/Layout";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, Modal, Vazio } from "../components/ui";
-import { AREAS_POP, fDataHora, ROTULO_FUNCAO } from "../lib/formato";
+import { AREAS_POP, fDataHora, ROTULO_FUNCAO, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
 
 const limpa = (s: string) => s.replace(/^\[DEMO\] /, "");
@@ -37,7 +37,7 @@ export default function Procedimentos() {
             <div className="flex justify-between text-xs"><span className="text-terra-700">{p.codigo} · v{p.versao} · {AREAS_POP[p.area]}</span>
               <span className="flex gap-1"><Demo ativo={p.is_demo} /><span className={`rounded-full px-2 py-0.5 ${EST[p.estado][1]}`}>{EST[p.estado][0]}</span></span></div>
             <p className="mt-1 font-medium">{limpa(p.titulo)}</p>
-            <p className="text-xs text-terra-700 mt-1">{p.etapas.length} etapa(s) · {p.checklist.length} item(ns) de checklist · {p.execucoes ?? 0} execução(ões) · {ROTULO_FUNCAO[p.funcao_responsavel]}</p>
+            <p className="text-xs text-terra-700 mt-1">{pl(p.etapas.length, "etapa", "etapas")} · {pl(p.checklist.length, "item", "itens")} de checklist · {pl(p.execucoes ?? 0, "execução", "execuções")} · {ROTULO_FUNCAO[p.funcao_responsavel]}</p>
           </button>))}</div>
       )}
       {novo && <FormPop aoFechar={() => setNovo(false)} aoGuardar={(id) => { setNovo(false); recarregar(); setAbrir(id); }} />}

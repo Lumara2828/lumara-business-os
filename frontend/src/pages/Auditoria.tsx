@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api/client";
 import { Carregando, ErroCaixa } from "../components/ui";
-import { fDataHora } from "../lib/formato";
+import { fDataHora, pl } from "../lib/formato";
 import { useDados } from "../lib/useDados";
 
 interface Linha { id: number; accao: string; entidade: string; entidade_id: string | null; resumo: string; alteracoes: Record<string, [unknown, unknown]> | null; ip: string | null; criado_em: string; utilizador: string | null }
@@ -33,7 +33,7 @@ export default function Auditoria() {
               </li>))}
           </ul>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-terra-700">{dados.total} registo(s)</span>
+            <span className="text-terra-700">{pl(dados.total, "registo", "registos")}</span>
             <span className="flex gap-2">
               <button className="btn-secundario" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button>
               <button className="btn-secundario" disabled={(pagina + 1) * POR_PAGINA >= dados.total} onClick={() => setPagina(pagina + 1)}>Seguinte</button>

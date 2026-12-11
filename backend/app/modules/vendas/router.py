@@ -11,6 +11,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.pesquisa import contem
 from app.core.audit import diferencas, registar
 from app.core.database import get_db
 from app.core.errors import ErroNegocio, conflito, nao_encontrado, proibido
@@ -80,8 +81,8 @@ def clientes(pesquisa: str | None = Query(default=None, max_length=80), ctx: Con
              db: Session = Depends(get_db)):
     q = select(Cliente).where(Cliente.activo.is_(True))
     if pesquisa:
-        t = f"%{pesquisa.strip()}%"
-        q = q.where(or_(Cliente.nome.ilike(t), Cliente.telefone.ilike(t), Cliente.whatsapp.ilike(t), Cliente.localidade.ilike(t)))
+        q = q.where(or_(contem(Cliente.nome, pesquisa), contem(Cliente.telefone, pesquisa), contem(Cliente.whatsapp, pesquisa),
+                        contem(Cliente.localidade, pesquisa)))
     lista = db.scalars(q.order_by(Cliente.nome).limit(500)).all()
     est = _estatisticas(db, [c.id for c in lista])
     return [cliente_saida(c, est.get(c.id), True) for c in lista]
@@ -320,7 +321,7 @@ def encomendas(estado: str | None = None, cliente_id: UUID | None = None, evento
     return res
 
 
-def _validar(db: Session, ctx: Contexto, dados: EncomendaIn):
+def _validar(db: Session, ctx: Contexto, dados: EncomendaIn, antiga_prevista: date | None = None):
     c = db.get(Cliente, dados.cliente_id)
     if c is None or not c.activo:
         raise ErroNegocio("cliente_invalida", "Cliente inexistente ou inactiva.")
@@ -336,6 +337,10 @@ def _validar(db: Session, ctx: Contexto, dados: EncomendaIn):
         raise ErroNegocio("morada_em_falta", "Indique a morada de entrega.")
     if dados.data_encomenda and dados.data_encomenda > hoje():
         raise ErroNegocio("data_invalida", "A data da encomenda não pode ser futura.")
+    if dados.data_prevista and dados.data_prevista < hoje() and dados.data_prevista != antiga_prevista:
+        raise ErroNegocio("data_invalida", "A data prevista de entrega não pode ser no passado.")
+    if dados.data_prevista and dados.data_encomenda and dados.data_prevista < dados.data_encomenda:
+        raise ErroNegocio("data_invalida", "A data prevista não pode ser anterior à data da encomenda.")
 
 
 @router.post("/encomendas", status_code=201)
@@ -371,7 +376,7 @@ def editar_encomenda(eid: UUID, dados: EncomendaIn, ctx: Contexto = Depends(requ
         raise conflito("A encomenda foi alterada entretanto. Recarregue.")
     if svc.total_pago(db, e.id) > 0 and dados.cliente_id != e.cliente_id:
         raise ErroNegocio("cliente_imutavel", "Não é possível mudar a cliente de uma encomenda com pagamentos.")
-    _validar(db, ctx, dados)
+    _validar(db, ctx, dados, e.data_prevista)
     antes_total = e.total_kz
     for k in ("cliente_id", "canal", "evento_id", "forma_pagamento", "tipo_entrega", "morada_entrega", "data_prevista", "notas"):
         setattr(e, k, getattr(dados, k))
@@ -489,7 +494,7 @@ def venda_rapida(dados: VendaRapidaIn, ctx: Contexto = Depends(requer(P.VENDAS_G
     db.add(e)
     db.flush()
     db.refresh(e)
-    svc.mudar_estado(db, ctx, e, "entregue")
+    svc.mudar_estado(db, ctx, e, "entregue", directo=True)
     valor = dados.valor_pago_kz if dados.valor_pago_kz is not None else e.total_kz
     if valor > 0:
         svc.registar_pagamento(db, ctx, e, valor, hoje(), dados.forma, dados.referencia, None)

@@ -80,25 +80,94 @@ async def erro_http(request: Request, exc: StarletteHTTPException):
     return JSONResponse(status_code=exc.status_code, content=corpo, headers=getattr(exc, "headers", None))
 
 
+def _n(v) -> str:
+    """Número no formato de Angola (vírgula decimal), sem casas inúteis."""
+    t = f"{v}"
+    return t.replace(".", ",")
+
+
+# Melhoria nº 23: todas as mensagens de validação em português (nunca o texto em inglês da biblioteca).
 TRADUCOES = {
-    "missing": "Campo obrigatório.",
-    "string_too_short": "Texto demasiado curto.",
-    "string_too_long": "Texto demasiado longo.",
-    "date_from_datetime_parsing": "Data inválida (use AAAA-MM-DD).",
-    "date_parsing": "Data inválida.",
-    "uuid_parsing": "Identificador inválido.",
-    "literal_error": "Valor não permitido.",
-    "value_error": None,
+    "missing": lambda c: "Campo obrigatório.",
+    "string_too_short": lambda c: "Texto demasiado curto." if c.get("min_length", 1) <= 1 else f"Texto demasiado curto (mínimo {c['min_length']} caracteres).",
+    "string_too_long": lambda c: f"Texto demasiado longo (máximo {c['max_length']} caracteres)." if "max_length" in c else "Texto demasiado longo.",
+    "string_pattern_mismatch": lambda c: "Formato inválido.",
+    "string_type": lambda c: "Indique um texto.",
+    "too_short": lambda c: f"Indique pelo menos {c.get('min_length', 1)}.",
+    "too_long": lambda c: f"No máximo {c.get('max_length')}.",
+    "greater_than": lambda c: f"Tem de ser maior que {_n(c.get('gt'))}.",
+    "greater_than_equal": lambda c: f"Tem de ser igual ou maior que {_n(c.get('ge'))}.",
+    "less_than": lambda c: f"Tem de ser menor que {_n(c.get('lt'))}.",
+    "less_than_equal": lambda c: f"Tem de ser igual ou menor que {_n(c.get('le'))}.",
+    "decimal_parsing": lambda c: "Número inválido.",
+    "decimal_type": lambda c: "Número inválido.",
+    "float_parsing": lambda c: "Número inválido.",
+    "float_type": lambda c: "Número inválido.",
+    "int_parsing": lambda c: "Indique um número inteiro.",
+    "int_type": lambda c: "Indique um número inteiro.",
+    "int_from_float": lambda c: "Indique um número inteiro.",
+    "decimal_max_places": lambda c: f"No máximo {c.get('decimal_places')} casas decimais.",
+    "decimal_max_digits": lambda c: "Número demasiado grande.",
+    "decimal_whole_digits": lambda c: "Número demasiado grande.",
+    "bool_parsing": lambda c: "Valor inválido (sim ou não).",
+    "bool_type": lambda c: "Valor inválido (sim ou não).",
+    "date_from_datetime_parsing": lambda c: "Data inválida.",
+    "date_from_datetime_inexact": lambda c: "Data inválida.",
+    "date_parsing": lambda c: "Data inválida.",
+    "date_type": lambda c: "Data inválida.",
+    "datetime_parsing": lambda c: "Data e hora inválidas.",
+    "datetime_type": lambda c: "Data e hora inválidas.",
+    "time_parsing": lambda c: "Hora inválida.",
+    "time_type": lambda c: "Hora inválida.",
+    "uuid_parsing": lambda c: "Identificador inválido.",
+    "uuid_type": lambda c: "Identificador inválido.",
+    "literal_error": lambda c: "Valor não permitido.",
+    "enum": lambda c: "Valor não permitido.",
+    "url_parsing": lambda c: "Endereço (URL) inválido.",
+    "url_type": lambda c: "Endereço (URL) inválido.",
+    "url_scheme": lambda c: "O endereço tem de começar por http:// ou https://.",
+    "json_invalid": lambda c: "Pedido inválido.",
+    "list_type": lambda c: "Lista inválida.",
+    "dict_type": lambda c: "Dados inválidos.",
+    "model_type": lambda c: "Dados inválidos.",
+    "model_attributes_type": lambda c: "Dados inválidos.",
 }
+# Nomes dos campos mais comuns, para a mensagem principal dizer onde está o erro.
+ROTULOS_CAMPO = {
+    "quantidade": "Quantidade", "titulo": "Título", "prazo": "Prazo", "whatsapp": "WhatsApp", "telefone": "Telefone",
+    "email": "Email", "nome": "Nome", "valor_kz": "Valor", "preco_kz": "Preço", "custo_unitario": "Custo unitário",
+    "desconto_kz": "Desconto", "taxa_entrega_kz": "Taxa de entrega", "data_movimento": "Data", "data_pagamento": "Data do pagamento",
+    "validade": "Validade", "stock_minimo": "Stock mínimo", "codigo": "Código", "descricao": "Descrição", "motivo": "Motivo",
+    "password_nova": "Nova palavra-passe", "data_publicacao": "Data de publicação", "tema": "Tema", "rendimento": "Rendimento",
+}
+
+
+def _mensagem(e: dict) -> str:
+    tipo, ctx = e.get("type", ""), e.get("ctx") or {}
+    if tipo in ("value_error", "assertion_error"):  # as nossas validações já escrevem em português
+        return str(e.get("msg", "")).removeprefix("Value error, ").removeprefix("Assertion failed, ")
+    if tipo == "string_pattern_mismatch" and any(p in ("whatsapp", "telefone") for p in e.get("loc", [])):
+        return "Use só números, espaços e os sinais + ( ) -."
+    f = TRADUCOES.get(tipo)
+    try:
+        return f(ctx) if f else "Valor inválido."
+    except Exception:  # noqa: BLE001
+        return "Valor inválido."
 
 
 @app.exception_handler(RequestValidationError)
 async def erro_validacao(request: Request, exc: RequestValidationError):
     detalhes = []
     for e in exc.errors():
-        msg = TRADUCOES.get(e.get("type"), None) or str(e.get("msg", "")).removeprefix("Value error, ")
-        detalhes.append({"campo": ".".join(str(p) for p in e.get("loc", [])[1:]), "mensagem": msg})
-    principal = detalhes[0]["mensagem"] if len(detalhes) == 1 else "Alguns campos estão em falta ou são inválidos."
+        loc = [p for p in e.get("loc", [])[1:]]
+        detalhes.append({"campo": ".".join(str(p) for p in loc), "mensagem": _mensagem(e),
+                         "rotulo": next((ROTULOS_CAMPO[p] for p in reversed(loc) if isinstance(p, str) and p in ROTULOS_CAMPO), None)})
+    if len(detalhes) == 1:
+        d = detalhes[0]
+        principal = f"{d['rotulo']}: {d['mensagem'][0].lower()}{d['mensagem'][1:]}" if d["rotulo"] and d["mensagem"] != "Campo obrigatório." \
+            else (f"{d['rotulo']}: campo obrigatório." if d["rotulo"] else d["mensagem"])
+    else:
+        principal = "Alguns campos estão em falta ou são inválidos."
     return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST,
                         content=_erro("validacao", principal, jsonable_encoder(detalhes)))
 

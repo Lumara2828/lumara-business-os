@@ -18,7 +18,7 @@ from app.core.tempo import FUSO, hoje
 from app.modules.configuracao import service as config
 from app.modules.financas.models import CategoriaFinanceira, Lancamento, Orcamento
 from app.modules.producao.models import FichaTecnica
-from app.modules.stock.models import Movimento
+from app.modules.stock.models import Artigo, Movimento
 from app.modules.vendas import service as vendas
 from app.modules.vendas.models import Devolucao, Encomenda, Pagamento
 
@@ -158,6 +158,9 @@ def resultados(db: Session, ano: int, m: int) -> dict:
     cmv_q = select(func.coalesce(func.sum(-Movimento.quantidade * Movimento.custo_unitario), 0), func.count().filter(Movimento.custo_unitario.is_(None))) \
         .where(Movimento.encomenda_id.is_not(None), Movimento.tipo.in_(("saida", "devolucao")), Movimento.data_movimento >= ini, Movimento.data_movimento <= fim)
     cmv, sem_custo = db.execute(cmv_q).one()
+    produtos_sem_custo = sorted(db.scalars(select(Artigo.nome).join(Movimento, Movimento.artigo_id == Artigo.id).where(
+        Movimento.encomenda_id.is_not(None), Movimento.tipo == "saida", Movimento.custo_unitario.is_(None),
+        Movimento.data_movimento >= ini, Movimento.data_movimento <= fim).distinct()).all()) if sem_custo else []
     perdas = db.scalar(select(func.coalesce(func.sum(-Movimento.quantidade * Movimento.custo_unitario), 0))
                        .where(Movimento.data_movimento >= ini, Movimento.data_movimento <= fim, Movimento.custo_unitario.is_not(None),
                               ((Movimento.tipo == "perda") | ((Movimento.tipo == "inventario") & (Movimento.quantidade < 0)))))
@@ -188,7 +191,7 @@ def resultados(db: Session, ano: int, m: int) -> dict:
         "periodo": {"ano": ano, "mes": m, "inicio": ini, "fim": fim},
         "facturacao_bruta_kz": str(d2(bruta)), "devolucoes_kz": str(d2(devol)), "facturacao_liquida_kz": str(d2(liquida)),
         "custo_mercadorias_vendidas_kz": str(d2(cmv)), "vendas_sem_custo_registado": sem_custo,
-        "completo": sem_custo == 0,
+        "completo": sem_custo == 0, "produtos_sem_custo": produtos_sem_custo,
         "margem_bruta_kz": str(d2(margem_bruta)), "margem_bruta_pct": str((margem_bruta / liquida * 100).quantize(Decimal("0.1"))) if liquida and not sem_custo else None,
         "despesas": despesas, "despesas_total_kz": str(d2(total_desp)), "despesas_fixas_kz": str(d2(fixas)), "despesas_variaveis_kz": str(d2(total_desp - fixas)),
         "perdas_stock_kz": str(d2(perdas)), "outras_receitas_kz": str(d2(outras_rec)),

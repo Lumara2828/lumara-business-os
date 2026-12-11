@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.pesquisa import contem
 from app.core.audit import diferencas, registar
 from app.core.errors import ErroNegocio, conflito, nao_encontrado, proibido
 from app.core.permissions import P
@@ -147,8 +148,7 @@ def listar(db: Session, ctx: Contexto, *, responsavel_id=None, estados=None, cat
     if prioridade:
         q = q.where(Tarefa.prioridade == prioridade)
     if pesquisa:
-        termo = f"%{pesquisa.strip()}%"
-        q = q.where(or_(Tarefa.titulo.ilike(termo), Tarefa.descricao.ilike(termo)))
+        q = q.where(or_(contem(Tarefa.titulo, pesquisa), contem(Tarefa.descricao, pesquisa)))
     if prazo_de:
         q = q.where(Tarefa.prazo >= prazo_de)
     if prazo_ate:

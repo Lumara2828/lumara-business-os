@@ -7,8 +7,9 @@ import { api } from "../api/client";
 import type { EstadoActual, Indicadores, ResumoExecutivo, Tarefa } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Carregando, ErroCaixa, EstadoBadge, Kpi, PrioridadeBadge, Seccao, Vazio } from "../components/ui";
-import { fData, fDataHora, fMoeda, fQtd, MESES, ROTULO_FUNCAO, fPct, relativo } from "../lib/formato";
+import { fData, fDataHora, fMoeda, fQtd, MESES, ROTULO_FUNCAO, fPct, relativo, pl } from "../lib/formato";
 import { useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 // Paleta validada (CVD/contraste) para as duas séries; o âmbar tem contraste < 3:1,
 // por isso o gráfico tem legenda, tooltip e vista em tabela.
@@ -30,7 +31,6 @@ interface Executivo {
   proximos_prazos: Tarefa[];
   a_aprovar: Tarefa[];
   resumo: ResumoExecutivo;
-  modulos: { modulo: string; fase: number; estado: string }[];
   gerado_em: string;
   stock: StockResumo;
   producao: { planeadas: number; em_curso: number; atrasadas: number; nao_conformidades_abertas: number };
@@ -38,7 +38,7 @@ interface Executivo {
   vendas: VendasResumo;
   financas: { actual: FinP; anterior: FinP; meta_facturacao_kz: string | null; contas_a_pagar_kz: string; contas_vencidas: number; despesas_propostas: number };
 }
-interface FinP { facturacao_liquida_kz: string; despesas_total_kz: string; resultado_kz: string; margem_lucro_pct: string | null; margem_bruta_kz: string; completo: boolean }
+interface FinP { facturacao_liquida_kz: string; despesas_total_kz: string; resultado_kz: string; margem_lucro_pct: string | null; margem_bruta_kz: string; completo: boolean; produtos_sem_custo: string[] }
 
 interface IndV { facturacao_kz: string; recebido_kz: string; encomendas_entregues: number; encomendas_recebidas: number; clientes_compradoras: number; clientes_novas: number; ticket_medio_kz: string | null }
 interface VendasResumo { actual: IndV; anterior: IndV; top_produtos: { nome: string; unidade: string; quantidade: string; valor_kz: string }[];
@@ -64,7 +64,7 @@ function CartaoMarketing({ m }: { m: MarketingResumo }) {
         {v("Alcance", m.alcance ? m.alcance.toLocaleString("pt-PT") : "—")}
         {v("Envolvimento", fPct(m.envolvimento_pct))}
       </div>
-      {m.publicados_sem_metricas > 0 && <p className="text-xs text-terra-700 mt-2">{m.publicados_sem_metricas} publicação(ões) sem métricas registadas.</p>}
+      {m.publicados_sem_metricas > 0 && <p className="text-xs text-terra-700 mt-2">{pl(m.publicados_sem_metricas, "publicação", "publicações")} sem métricas registadas.</p>}
     </Seccao>
   );
 }
@@ -75,7 +75,7 @@ interface StockResumo { abaixo_minimo: { id: string; nome: string; categoria: st
 function CartaoStock({ s }: { s: StockResumo }) {
   return (
     <Seccao titulo="Stock baixo" accao={<Link to="/stock" className="text-sm text-folha-700 hover:underline">Ver stock</Link>}>
-      <p className="text-xs text-terra-700 mb-2">{s.total_abaixo_minimo} artigo(s) abaixo do mínimo · {s.rupturas} em ruptura · {s.lotes_validade_proxima} lote(s) perto da validade{s.lotes_expirados ? ` · ${s.lotes_expirados} expirado(s)` : ""}</p>
+      <p className="text-xs text-terra-700 mb-2">{pl(s.total_abaixo_minimo, "artigo", "artigos")} abaixo do mínimo · {s.rupturas} em ruptura · {pl(s.lotes_validade_proxima, "lote", "lotes")} perto da validade{s.lotes_expirados ? ` · ${pl(s.lotes_expirados, "expirado", "expirados")}` : ""}</p>
       {!s.abaixo_minimo.length ? <p className="text-sm text-terra-700">Todos os artigos acima do mínimo.</p> : (
         <ul className="divide-y divide-linho/60 text-sm">{s.abaixo_minimo.map((a) => (
           <li key={a.id} className="py-1.5 flex justify-between gap-2"><span>{a.nome.replace(/^\[DEMO\] /, "")}</span>
@@ -83,6 +83,11 @@ function CartaoStock({ s }: { s: StockResumo }) {
       )}
     </Seccao>
   );
+}
+
+function semCusto(nomes: string[]) {
+  const n = nomes.map((x) => x.replace(/^\[DEMO\] /, ""));
+  return n.length <= 3 ? n.join(", ") || "alguns produtos vendidos" : `${n.slice(0, 3).join(", ")} e mais ${n.length - 3}`;
 }
 
 function rotuloPeriodo(tipo: string, inicio: string) {
@@ -129,7 +134,7 @@ function PainelExecutivo() {
           <select className="campo !w-auto" aria-label="Período" value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)}>
             <option value="mes">Mês</option><option value="trimestre">Trimestre</option><option value="ano">Ano</option>
           </select>
-          <input type="date" className="campo !w-auto" aria-label="Data de referência" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
+          <CampoData className="campo !w-auto" aria-label="Data de referência" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
         </div>
       </div>
 
@@ -176,21 +181,24 @@ function PainelExecutivo() {
         <Kpi titulo="Facturação (entregues)" valor={fMoeda(d.vendas.actual.facturacao_kz)} detalhe={<VarKz a={d.vendas.actual.facturacao_kz} b={d.vendas.anterior.facturacao_kz} />} aoClicar={() => navegar("/vendas")} />
         <Kpi titulo="Recebido" valor={fMoeda(d.vendas.actual.recebido_kz)} tom="bom" detalhe={<VarKz a={d.vendas.actual.recebido_kz} b={d.vendas.anterior.recebido_kz} />} />
         <Kpi titulo="Encomendas / clientes" valor={`${d.vendas.actual.encomendas_entregues} / ${d.vendas.actual.clientes_compradoras}`}
-          detalhe={<>Valor médio {d.vendas.actual.ticket_medio_kz ? fMoeda(d.vendas.actual.ticket_medio_kz) : "—"} · {d.vendas.actual.clientes_novas} cliente(s) nova(s) · {d.vendas.encomendas_abertas} em aberto</>} />
+          detalhe={<>Valor médio {d.vendas.actual.ticket_medio_kz ? fMoeda(d.vendas.actual.ticket_medio_kz) : "—"} · {pl(d.vendas.actual.clientes_novas, "cliente nova", "clientes novas")} · {d.vendas.encomendas_abertas} em aberto</>} />
         <Kpi titulo="Por receber" valor={fMoeda(d.vendas.por_receber_kz)} tom={d.vendas.por_receber_atrasado ? "alerta" : Number(d.vendas.por_receber_kz) ? "aviso" : "bom"}
-          detalhe={d.vendas.por_receber_atrasado ? `${d.vendas.por_receber_atrasado} pagamento(s) em atraso` : "Sem atrasos de pagamento"} />
+          detalhe={d.vendas.por_receber_atrasado ? `${pl(d.vendas.por_receber_atrasado, "pagamento", "pagamentos")} em atraso` : "Sem atrasos de pagamento"} />
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi titulo="Despesas" valor={fMoeda(d.financas.actual.despesas_total_kz)} detalhe={<VarKz a={d.financas.actual.despesas_total_kz} b={d.financas.anterior.despesas_total_kz} />} aoClicar={() => navegar("/financas")} />
-        <Kpi titulo="Resultado operacional" valor={fMoeda(d.financas.actual.resultado_kz)} tom={!d.financas.actual.completo ? "aviso" : Number(d.financas.actual.resultado_kz) >= 0 ? "bom" : "alerta"}
-          detalhe={d.financas.actual.completo ? <VarKz a={d.financas.actual.resultado_kz} b={d.financas.anterior.resultado_kz} /> : "Incompleto: há vendas sem custo registado"} />
-        <Kpi titulo="Margem de lucro" valor={fPct(d.financas.actual.margem_lucro_pct)}
+        {d.financas.actual.completo
+          ? <Kpi titulo="Resultado operacional" valor={fMoeda(d.financas.actual.resultado_kz)} tom={Number(d.financas.actual.resultado_kz) >= 0 ? "bom" : "alerta"}
+              detalhe={<VarKz a={d.financas.actual.resultado_kz} b={d.financas.anterior.resultado_kz} />} />
+          : <Kpi titulo="Resultado operacional" valor="Por calcular" tom="aviso" aoClicar={() => navegar("/dados-em-falta")}
+              detalhe={<>Falta o custo de: {semCusto(d.financas.actual.produtos_sem_custo)}. <span className="underline">Ver dados em falta</span></>} />}
+        <Kpi titulo="Margem de lucro" valor={d.financas.actual.completo ? fPct(d.financas.actual.margem_lucro_pct) : "Por calcular"} tom={d.financas.actual.completo ? "neutro" : "aviso"}
           detalhe={`Período anterior: ${fPct(d.financas.anterior.margem_lucro_pct)}`} />
         <Kpi titulo="Facturação vs meta" valor={d.financas.meta_facturacao_kz ? fPct(Math.round(100 * Number(d.financas.actual.facturacao_liquida_kz) / Number(d.financas.meta_facturacao_kz))) : "—"}
           tom={d.financas.meta_facturacao_kz ? (Number(d.financas.actual.facturacao_liquida_kz) >= Number(d.financas.meta_facturacao_kz) ? "bom" : "aviso") : "neutro"}
           detalhe={d.financas.meta_facturacao_kz ? `Meta ${fMoeda(d.financas.meta_facturacao_kz)} · líquida ${fMoeda(d.financas.actual.facturacao_liquida_kz)}` : "Defina a meta em Definições"} />
       </div>
-      <p className="text-xs text-terra-700 -mt-3">Facturação = encomendas entregues; recebido = pagamentos registados; resultado = facturação líquida − custo dos produtos vendidos − despesas − perdas. Por pagar: {fMoeda(d.financas.contas_a_pagar_kz)}{d.financas.contas_vencidas ? ` (${d.financas.contas_vencidas} vencida(s))` : ""}{d.financas.despesas_propostas ? ` · ${d.financas.despesas_propostas} despesa(s) proposta(s)` : ""}.</p>
+      <p className="text-xs text-terra-700 -mt-3">Facturação = encomendas entregues; recebido = pagamentos registados; resultado = facturação líquida − custo dos produtos vendidos − despesas − perdas. Por pagar: {fMoeda(d.financas.contas_a_pagar_kz)}{d.financas.contas_vencidas ? ` (${pl(d.financas.contas_vencidas, "vencida", "vencidas")})` : ""}{d.financas.despesas_propostas ? ` · ${pl(d.financas.despesas_propostas, "despesa proposta", "despesas propostas")}` : ""}.</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi titulo="Cumprimento de prazos" valor={fPct(actual.taxa_cumprimento)}
@@ -201,7 +209,7 @@ function PainelExecutivo() {
         <Kpi titulo="Tarefas em atraso" valor={ea.em_atraso} tom={ea.em_atraso ? "alerta" : "bom"}
           detalhe={`${ea.pendentes} pendentes no total`} aoClicar={() => navegar("/tarefas")} />
         <Kpi titulo="Exigem decisão" valor={ea.aguardar_aprovacao + ea.bloqueadas} tom={ea.aguardar_aprovacao + ea.bloqueadas ? "aviso" : "bom"}
-          detalhe={`${ea.aguardar_aprovacao} aprovação · ${ea.bloqueadas} bloqueada(s) · ${totalOcc} ocorrência(s)`} aoClicar={() => navegar("/excepcoes")} />
+          detalhe={`${ea.aguardar_aprovacao} aprovação · ${pl(ea.bloqueadas, "bloqueada", "bloqueadas")} · ${pl(totalOcc, "ocorrência", "ocorrências")}`} aoClicar={() => navegar("/excepcoes")} />
       </div>
 
       <div className="grid lg:grid-cols-5 gap-4">
@@ -268,18 +276,6 @@ function PainelExecutivo() {
         <Seccao titulo="Próximos prazos (7 dias)" accao={<Link to="/tarefas" className="text-sm text-folha-700 hover:underline">Ver tarefas</Link>}>
           <ListaTarefas tarefas={d.proximos_prazos} vazio="Sem prazos nos próximos 7 dias." />
         </Seccao>
-        <Seccao titulo="Módulos do sistema">
-          <p className="text-xs text-terra-700 mb-3">Facturação, despesas, margens, encomendas, clientes, stock e marketing aparecem aqui quando os respectivos módulos forem activados — nada é simulado.</p>
-          <ul className="grid sm:grid-cols-2 gap-2 text-sm">
-            {d.modulos.map((m) => (
-              <li key={m.modulo} className="flex items-center justify-between gap-2 rounded-xl bg-white border border-linho px-3 py-2">
-                <span>{m.modulo}</span>
-                <span className={`text-[11px] rounded-full px-2 py-0.5 ${m.estado === "activo" ? "bg-folha-100 text-folha-700" : "bg-areia text-terra-700"}`}>
-                  {m.estado === "activo" ? "Activo" : `Fase ${m.fase}`}</span>
-              </li>
-            ))}
-          </ul>
-        </Seccao>
       </div>
     </div>
   );
@@ -295,15 +291,15 @@ function Bloco({ t, itens, destaque, ordenada }: { t: string; itens: string[]; d
   );
 }
 
-function ListaTarefas({ tarefas, vazio }: { tarefas: Tarefa[]; vazio: string }) {
+function ListaTarefas({ tarefas, vazio, minhas = false }: { tarefas: Tarefa[]; vazio: string; minhas?: boolean }) {
   if (!tarefas.length) return <p className="text-sm text-terra-700">{vazio}</p>;
   return (
     <ul className="divide-y divide-linho/60">
       {tarefas.map((t) => (
         <li key={t.id}>
           <Link to={`/tarefas?abrir=${t.id}`} className="flex items-center gap-3 py-2 hover:bg-areia/40 rounded-lg px-1">
-            <span className={`w-20 text-xs ${t.em_atraso ? "text-alerta font-medium" : "text-terra-700"}`}>{fData(t.prazo)}</span>
-            <span className="flex-1 min-w-0 text-sm"><span className="block truncate">{t.titulo}</span><span className="text-xs text-terra-700">{t.responsavel.nome}</span></span>
+            <span className={`w-20 shrink-0 text-xs ${t.em_atraso ? "text-alerta font-medium" : "text-terra-700"}`}>{fData(t.prazo)}</span>
+            <span className="flex-1 min-w-0 text-sm"><span className="block line-clamp-2">{t.titulo}</span>{!minhas && <span className="text-xs text-terra-700">{t.responsavel.nome}</span>}</span>
             <PrioridadeBadge prioridade={t.prioridade} /><span className="hidden sm:inline"><EstadoBadge estado={t.estado} /></span>
           </Link>
         </li>
@@ -334,6 +330,12 @@ function PainelPessoal() {
         <h1 className="titulo-pagina">Olá, {nome}</h1>
         <p className="text-sm text-terra-700">O seu trabalho de hoje e desta semana.</p>
       </div>
+      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:flex-wrap [&>*]:shrink-0">
+        <Link to="/tarefas" className="btn-primario">Ver as minhas tarefas</Link>
+        {d.stock && <Link to="/producao" className="btn-secundario">Ordens de produção</Link>}
+        {d.marketing && <Link to="/marketing" className="btn-secundario">Calendário editorial</Link>}
+        <Link to="/ocorrencias" className="btn-secundario">Comunicar uma ocorrência</Link>
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi titulo="Para hoje" valor={ea.para_hoje} />
         <Kpi titulo="Em atraso" valor={ea.em_atraso} tom={ea.em_atraso ? "alerta" : "bom"} />
@@ -344,9 +346,9 @@ function PainelPessoal() {
       </div>
       <ProximasReunioes />
       <div className="grid lg:grid-cols-2 gap-4">
-        <Seccao titulo="Em atraso"><ListaTarefas tarefas={d.em_atraso} vazio="Nada em atraso. Excelente!" /></Seccao>
-        <Seccao titulo="Para hoje"><ListaTarefas tarefas={d.hoje} vazio="Sem prazos para hoje." /></Seccao>
-        <Seccao titulo="Esta semana"><ListaTarefas tarefas={d.esta_semana} vazio="Sem prazos nos próximos dias." /></Seccao>
+        <Seccao titulo="Em atraso"><ListaTarefas tarefas={d.em_atraso} vazio="Nada em atraso. Excelente!" minhas /></Seccao>
+        <Seccao titulo="Para hoje"><ListaTarefas tarefas={d.hoje} vazio="Sem prazos para hoje." minhas /></Seccao>
+        <Seccao titulo="Esta semana"><ListaTarefas tarefas={d.esta_semana} vazio="Sem prazos nos próximos dias." minhas /></Seccao>
         {d.encomendas && (
           <Seccao titulo={`Encomendas em aberto (${d.encomendas.length})`} accao={<Link to="/vendas" className="text-sm text-folha-700 hover:underline">Abrir</Link>}>
             {!d.encomendas.length ? <p className="text-sm text-terra-700">Sem encomendas por preparar.</p> : (
@@ -360,14 +362,8 @@ function PainelPessoal() {
         {d.marketing && <CartaoMarketing m={d.marketing} />}
         <Seccao titulo="À espera de alguém">
           {d.bloqueadas.length + d.aguardar_aprovacao.length === 0 ? <Vazio titulo="Nada parado" texto="Sem tarefas bloqueadas ou a aguardar aprovação." /> :
-            <ListaTarefas tarefas={[...d.bloqueadas, ...d.aguardar_aprovacao]} vazio="" />}
+            <ListaTarefas tarefas={[...d.bloqueadas, ...d.aguardar_aprovacao]} vazio="" minhas />}
         </Seccao>
-      </div>
-      <div className="flex gap-2 flex-wrap">
-        <Link to="/tarefas" className="btn-primario">Ver as minhas tarefas</Link>
-        {d.stock && <Link to="/producao" className="btn-secundario">Ordens de produção</Link>}
-        {d.marketing && <Link to="/marketing" className="btn-secundario">Calendário editorial</Link>}
-        <Link to="/ocorrencias" className="btn-secundario">Comunicar uma ocorrência</Link>
       </div>
     </div>
   );

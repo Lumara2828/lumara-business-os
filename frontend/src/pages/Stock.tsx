@@ -4,8 +4,9 @@ import type { Artigo, Fornecedor, Lote, Movimento } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useToast } from "../components/Toast";
 import { Carregando, Demo, ErroCaixa, Kpi, Modal, Seccao, Vazio } from "../components/ui";
-import { CATEGORIAS_ARTIGO, fData, fDataHora, fMoeda, fQtd, hojeIso, UNIDADES } from "../lib/formato";
+import { CATEGORIAS_ARTIGO, fData, fDataHora, fMoeda, fQtd, hojeIso, UNIDADES, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
+import CampoData from "../components/CampoData";
 
 type Aba = "artigos" | "lotes" | "movimentos" | "relatorios" | "fornecedores";
 type Accao = { tipo: "entrada" | "saida" | "inventario"; artigo?: Artigo } | null;
@@ -246,7 +247,7 @@ function RelatoriosStock({ aoAbrir }: { aoAbrir: (id: string) => void }) {
         {Object.entries(r.resumo).map(([k, v]) => <Kpi key={k} titulo={CATEGORIAS_ARTIGO[k]} valor={v.artigos}
           tom={v.ruptura ? "alerta" : v.abaixo_minimo ? "aviso" : "bom"} detalhe={`${v.abaixo_minimo} abaixo do mínimo · ${v.ruptura} em ruptura`} />)}
         {r.valor_inventario && <Kpi titulo="Valor do inventário" valor={fMoeda(r.valor_inventario.total)}
-          detalhe={r.valor_inventario.artigos_sem_custo.length ? `${r.valor_inventario.artigos_sem_custo.length} artigo(s) sem custo registado (não incluídos)` : "Custo médio ponderado"} />}
+          detalhe={r.valor_inventario.artigos_sem_custo.length ? `${pl(r.valor_inventario.artigos_sem_custo.length, "artigo", "artigos")} sem custo registado (não incluídos)` : "Custo médio ponderado"} />}
       </div>
       <div className="grid lg:grid-cols-2 gap-4">
         <Seccao titulo={`Matérias-primas e embalagens a comprar (${r.a_comprar.length})`}>
@@ -438,7 +439,7 @@ function FormMovimento({ accao, aoFechar, aoGuardar }: { accao: NonNullable<Acca
         )}
         {artigo?.controla_lotes && (accao.tipo === "entrada" || (accao.tipo === "inventario" && !f.lote_id)) && <>
           <div><label className="rotulo">N.º de lote (vazio = automático)</label><input className="campo" value={f.lote_numero} onChange={(e) => m("lote_numero", e.target.value)} /></div>
-          <div><label className="rotulo">Validade</label><input type="date" className="campo" value={f.validade} onChange={(e) => m("validade", e.target.value)} /></div>
+          <div><label className="rotulo">Validade</label><CampoData className="campo" value={f.validade} onChange={(e) => m("validade", e.target.value)} /></div>
         </>}
         {accao.tipo === "entrada" && <>
           <div><label className="rotulo">Fornecedor</label><select className="campo" value={f.fornecedor_id} onChange={(e) => m("fornecedor_id", e.target.value)}>
@@ -459,7 +460,7 @@ function FormMovimento({ accao, aoFechar, aoGuardar }: { accao: NonNullable<Acca
           </>}
         </>}
         {accao.tipo !== "inventario" && <>
-          <div><label className="rotulo">Data</label><input type="date" className="campo" max={hojeIso()} value={f.data_movimento} onChange={(e) => m("data_movimento", e.target.value)} /></div>
+          <div><label className="rotulo">Data</label><CampoData className="campo" max={hojeIso()} value={f.data_movimento} onChange={(e) => m("data_movimento", e.target.value)} /></div>
           <div><label className="rotulo">Referência (factura, evento, encomenda…)</label><input className="campo" value={f.referencia} onChange={(e) => m("referencia", e.target.value)} /></div>
         </>}
         <div className="sm:col-span-2"><label className="rotulo">{accao.tipo === "inventario" || f.tipo === "perda" ? "Motivo / observação *" : "Observações"}</label>

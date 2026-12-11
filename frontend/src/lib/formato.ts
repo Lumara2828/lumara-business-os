@@ -161,3 +161,9 @@ export const ESTADOS_LANCAMENTO: Record<string, [string, string]> = {
   paga: ["Paga", "bg-folha-600 text-white"], rejeitada: ["Rejeitada", "bg-linho text-terra-700"], anulada: ["Anulada", "bg-linho text-terra-700"] };
 export const AREAS_POP: Record<string, string> = { producao: "Produção", qualidade: "Controlo de qualidade", stock: "Stock", atendimento: "Atendimento",
   marketing: "Marketing", administrativo: "Administrativo" };
+
+/** «1 tarefa» / «3 tarefas» — em vez de «tarefa(s)». */
+export function pl(n: number | string | null | undefined, singular: string, plural: string): string {
+  const v = Number(n ?? 0);
+  return `${String(n ?? 0)} ${v === 1 ? singular : plural}`;
+}

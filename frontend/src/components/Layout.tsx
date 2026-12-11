@@ -30,6 +30,7 @@ const ICONES: Record<string, string> = {
   agenda: "M4 5h16v15H4zM4 9h16M8 3v4M16 3v4M8 13h3M8 16h6",
   funcao: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-7 8-7s8 3 8 7M16 15l2 2 4-4",
   ausencias: "M4 5h16v15H4zM4 9h16M8 3v4M16 3v4M9 14l6 0",
+  dados: "M4 6c0-2 16-2 16 0v12c0 2-16 2-16 0zM4 6c0 2 16 2 16 0M4 12c0 2 16 2 16 0M15 15l4 4M19 15l-4 4",
 };
 
 function Icone({ nome }: { nome: string }) {
@@ -37,9 +38,13 @@ function Icone({ nome }: { nome: string }) {
     strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONES[nome]} /></svg>;
 }
 
-const PROXIMAS = [
-  ["Fase 6", "Integrações externas (quando houver credenciais)"],
-];
+type Item = { a: string; n: string; i: string };
+type Grupo = { id: string; titulo: string; itens: Item[] };
+
+/** Grupos abertos guardados por pessoa neste aparelho (conveniência; sem armazenamento funciona na mesma). */
+function lerAbertos(): Record<string, boolean> {
+  try { return JSON.parse(localStorage.getItem("lumara:menu") || "{}"); } catch { return {}; }
+}
 
 export default function Layout() {
   const { perfil, pode, sair } = useAuth();
@@ -47,34 +52,55 @@ export default function Layout() {
   const local = useLocation();
   useEffect(() => setMenu(false), [local.pathname]);
 
-  const itens = [
-    { a: "/", n: "Painel", i: "painel" },
-    { a: "/tarefas", n: "Tarefas", i: "tarefas" },
-    { a: "/agenda", n: "Agenda", i: "agenda" },
-    { a: "/assistente", n: "Assistente", i: "assistente" },
-    pode("excepcoes.ver") && { a: "/excepcoes", n: "Central de Excepções", i: "excepcoes" },
-    pode("relatorios.equipa") && { a: "/rotina", n: "Rotina semanal", i: "rotina" },
-    (pode("vendas.gerir") || pode("encomendas.preparar")) && { a: "/vendas", n: pode("vendas.gerir") ? "Vendas e clientes" : "Encomendas", i: "vendas" },
-    pode("vendas.gerir") && { a: "/catalogo", n: "Catálogo", i: "catalogo" },
-    pode("eventos.ver") && { a: "/eventos", n: "Eventos e feiras", i: "eventos" },
-    pode("marketing.calendario") && { a: "/marketing", n: "Marketing", i: "marketing" },
-    pode("stock.ver") && { a: "/producao", n: "Produção", i: "producao" },
-    pode("stock.ver") && { a: "/stock", n: "Stock e inventário", i: "stock" },
-    { a: "/financas", n: pode("financas.ver") ? "Finanças" : "Propor despesa", i: "financas" },
-    { a: "/procedimentos", n: "Procedimentos", i: "procedimentos" },
-    { a: "/ocorrencias", n: "Ocorrências", i: "ocorrencias" },
-    { a: "/responsabilidades", n: "Responsabilidades", i: "responsabilidades" },
-    { a: "/a-minha-funcao", n: pode("equipa.gerir") ? "Funções da equipa" : "A minha função", i: "funcao" },
-    { a: "/ausencias", n: "Ausências", i: "ausencias" },
-    { a: "/notificacoes", n: "Notificações", i: "notificacoes" },
-  ].filter(Boolean) as { a: string; n: string; i: string }[];
-  const gestao = [
-    pode("dashboard.executivo") && pode("financas.ver") && { a: "/relatorio", n: "Relatório mensal", i: "relatorio" },
-    pode("configuracao.gerir") && { a: "/automacoes", n: "Automações", i: "automacoes" },
-    pode("equipa.gerir") && { a: "/equipa", n: "Equipa", i: "equipa" },
-    pode("auditoria.ver") && { a: "/auditoria", n: "Registo de actividade", i: "auditoria" },
-    { a: "/definicoes", n: "Definições", i: "definicoes" },
-  ].filter(Boolean) as { a: string; n: string; i: string }[];
+  const so = (cond: unknown, x: Item) => (cond ? x : null);
+  const grupos: Grupo[] = ([
+    { id: "dia", titulo: "Dia-a-dia", itens: [
+      { a: "/", n: "Painel", i: "painel" },
+      { a: "/tarefas", n: "Tarefas", i: "tarefas" },
+      { a: "/agenda", n: "Agenda", i: "agenda" },
+      so(pode("excepcoes.ver"), { a: "/excepcoes", n: "Central de Excepções", i: "excepcoes" }),
+      so(pode("relatorios.equipa"), { a: "/rotina", n: "Rotina semanal", i: "rotina" }),
+      { a: "/notificacoes", n: "Notificações", i: "notificacoes" },
+      { a: "/assistente", n: "Assistente", i: "assistente" },
+    ] },
+    { id: "comercial", titulo: "Comercial", itens: [
+      so(pode("vendas.gerir") || pode("encomendas.preparar"), { a: "/vendas", n: pode("vendas.gerir") ? "Vendas e clientes" : "Encomendas", i: "vendas" }),
+      so(pode("vendas.gerir"), { a: "/catalogo", n: "Catálogo", i: "catalogo" }),
+      so(pode("eventos.ver"), { a: "/eventos", n: "Eventos e feiras", i: "eventos" }),
+      so(pode("marketing.calendario"), { a: "/marketing", n: "Marketing", i: "marketing" }),
+    ] },
+    { id: "producao", titulo: "Produção", itens: [
+      so(pode("stock.ver"), { a: "/producao", n: "Produção", i: "producao" }),
+      so(pode("stock.ver"), { a: "/stock", n: "Stock e inventário", i: "stock" }),
+      { a: "/procedimentos", n: "Procedimentos", i: "procedimentos" },
+      { a: "/ocorrencias", n: "Ocorrências", i: "ocorrencias" },
+    ] },
+    { id: "pessoas", titulo: "Pessoas", itens: [
+      { a: "/a-minha-funcao", n: pode("equipa.gerir") ? "Funções da equipa" : "A minha função", i: "funcao" },
+      { a: "/responsabilidades", n: "Responsabilidades", i: "responsabilidades" },
+      { a: "/ausencias", n: "Ausências", i: "ausencias" },
+      so(pode("equipa.gerir"), { a: "/equipa", n: "Equipa", i: "equipa" }),
+    ] },
+    { id: "admin", titulo: "Administração", itens: [
+      { a: "/financas", n: pode("financas.ver") ? "Finanças" : "Propor despesa", i: "financas" },
+      so(pode("dashboard.executivo") && pode("financas.ver"), { a: "/relatorio", n: "Relatório mensal", i: "relatorio" }),
+      so(pode("dashboard.executivo"), { a: "/dados-em-falta", n: "Dados em falta", i: "dados" }),
+      so(pode("configuracao.gerir"), { a: "/automacoes", n: "Automações", i: "automacoes" }),
+      so(pode("auditoria.ver"), { a: "/auditoria", n: "Registo de actividade", i: "auditoria" }),
+      { a: "/definicoes", n: "Definições", i: "definicoes" },
+    ] },
+  ] as { id: string; titulo: string; itens: (Item | null)[] }[])
+    .map((g) => ({ ...g, itens: g.itens.filter(Boolean) as Item[] }))
+    .filter((g) => g.itens.length > 0);
+
+  const [abertos, setAbertos] = useState<Record<string, boolean>>(lerAbertos);
+  const activo = (x: Item) => (x.a === "/" ? local.pathname === "/" : local.pathname === x.a || local.pathname.startsWith(x.a + "/"));
+  const estaAberto = (g: Grupo) => abertos[g.id] ?? (g.id === "dia" || g.itens.some(activo));
+  const alternar = (g: Grupo) => {
+    const novo = { ...abertos, [g.id]: !estaAberto(g) };
+    setAbertos(novo);
+    try { localStorage.setItem("lumara:menu", JSON.stringify(novo)); } catch { /* sem armazenamento: só nesta visita */ }
+  };
 
   const ligacao = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${isActive ? "bg-folha-600 text-white" : "text-cacau hover:bg-areia"}`;
@@ -87,16 +113,22 @@ export default function Layout() {
           <img src="/lumara-logo-compacto.svg" alt="Lumara Cosméticos Artesanais" className="h-[4.5rem] w-auto" />
           <p className="mt-2 text-[11px] font-serif font-semibold uppercase tracking-[0.22em] text-folha-600">Business OS</p>
         </div>
-        <nav className="flex-1 overflow-y-auto px-3 space-y-1" aria-label="Principal">
-          {itens.map((x) => <NavLink key={x.a} to={x.a} end={x.a === "/"} className={ligacao}><Icone nome={x.i} />{x.n}</NavLink>)}
-          <p className="px-3 pt-5 pb-1 text-[11px] uppercase tracking-wider text-terra-500">Administração</p>
-          {gestao.map((x) => <NavLink key={x.a} to={x.a} className={ligacao}><Icone nome={x.i} />{x.n}</NavLink>)}
-          <div className="mt-6 mx-1 rounded-xl border border-dashed border-linho p-3">
-            <p className="text-[11px] uppercase tracking-wider text-terra-500 mb-2">Próximas fases</p>
-            <ul className="space-y-1">
-              {PROXIMAS.map(([f, m]) => <li key={f} className="text-xs text-terra-700"><span className="font-medium">{f}:</span> {m}</li>)}
-            </ul>
-          </div>
+        <nav className="flex-1 overflow-y-auto px-3" aria-label="Principal">
+          {grupos.map((g) => {
+            const aberto = estaAberto(g) || g.itens.some(activo);
+            return (
+              <div key={g.id} className="pb-1">
+                <button type="button" onClick={() => alternar(g)} aria-expanded={aberto}
+                  className="flex w-full items-center justify-between rounded-lg px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-terra-500 hover:text-cacau">
+                  {g.titulo}
+                  <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 transition ${aberto ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+                {aberto && <div className="space-y-1">
+                  {g.itens.map((x) => <NavLink key={x.a} to={x.a} end={x.a === "/"} className={ligacao}><Icone nome={x.i} />{x.n}</NavLink>)}
+                </div>}
+              </div>
+            );
+          })}
         </nav>
         <div className="border-t border-linho p-4">
           <p className="text-sm font-medium truncate">{perfil?.nome}</p>

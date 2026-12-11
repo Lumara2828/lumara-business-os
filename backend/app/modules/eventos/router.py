@@ -212,6 +212,8 @@ def produtos(eid: UUID, dados: list[ProdutoIn], ctx: Contexto = Depends(requer(P
         a = db.get(Artigo, p.artigo_id)
         if a is None or a.categoria != "produto_acabado":
             raise ErroNegocio("produto_invalido", "Só produtos acabados podem ser levados para eventos.")
+        for q in (p.quantidade_planeada, p.quantidade_levada, p.quantidade_devolvida):
+            stock.exigir_inteiro(a, q)
     ev.produtos.clear()
     db.flush()
     for p in dados:

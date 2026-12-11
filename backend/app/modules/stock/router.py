@@ -10,6 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.pesquisa import contem
 from app.core.audit import diferencas, registar
 from app.core.database import get_db
 from app.core.errors import ErroNegocio, conflito, nao_encontrado, proibido
@@ -140,8 +141,7 @@ def artigos(categoria: Categoria | None = None, pesquisa: str | None = Query(def
     if not incluir_inactivos:
         q = q.where(Artigo.activo.is_(True))
     if pesquisa:
-        termo = f"%{pesquisa.strip()}%"
-        q = q.where(or_(Artigo.nome.ilike(termo), Artigo.codigo.ilike(termo)))
+        q = q.where(or_(contem(Artigo.nome, pesquisa), contem(Artigo.codigo, pesquisa)))
     lista = db.scalars(q.order_by(Artigo.categoria, Artigo.nome)).unique().all()
     s = svc.saldos(db, [a.id for a in lista])
     datas = svc.ultimas_datas(db)
