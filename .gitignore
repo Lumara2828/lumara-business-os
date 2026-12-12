@@ -3,3 +3,6 @@ node_modules/
 __pycache__/
 .env
 dist/
+
+# Dados reais (receitas, custos): confidenciais, nunca no repositório público
+catalogo*.json
