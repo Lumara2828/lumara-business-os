@@ -2,7 +2,8 @@
 
 - Saldo = soma dos movimentos (por artigo e por lote). Nunca se edita uma quantidade.
 - Saídas de artigos com controlo de lotes seguem FEFO (primeiro a expirar, primeiro a sair),
-  salvo indicação de lote concreto.
+  salvo indicação de lote concreto. Só saem para venda ou produção lotes aprovados e dentro do prazo;
+  lotes expirados, em quarentena ou rejeitados só saem como perda.
 - Nunca se deixa o stock ficar negativo: a linha do artigo é bloqueada (SELECT … FOR UPDATE)
   antes de calcular o saldo, evitando duas saídas simultâneas do mesmo stock.
 - Custo médio ponderado actualizado em cada entrada com custo conhecido.
@@ -12,7 +13,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import registar
@@ -66,8 +67,50 @@ def saldos_lotes_sq():
             .where(Movimento.lote_id.is_not(None)).group_by(Movimento.lote_id).subquery())
 
 
+def _no_prazo(data: date | None = None):
+    return or_(Lote.validade.is_(None), Lote.validade >= (data or hoje()))
+
+
+def motivo_retido(lote: Lote, data: date | None = None) -> str | None:
+    """Porque é que o lote não pode ser vendido nem usado (None = pode)."""
+    if lote.validade is not None and lote.validade < (data or hoje()):
+        return f"expirou a {formatar_data(lote.validade)}"
+    return {"quarentena": "em quarentena", "rejeitado": "rejeitado"}.get(lote.estado_qualidade)
+
+
+@dataclass(frozen=True)
+class Posicao:
+    fisico: Decimal = Decimal(0)       # tudo o que está em armazém
+    utilizavel: Decimal = Decimal(0)   # pode ser vendido ou usado já
+    quarentena: Decimal = Decimal(0)   # dentro do prazo, à espera de controlo de qualidade
+
+    @property
+    def previsto(self) -> Decimal:
+        """Conta para o stock mínimo: o que se pode usar e o que ainda pode ser aprovado."""
+        return self.utilizavel + self.quarentena
+
+
+def posicoes(db: Session, artigo_ids=None) -> dict:
+    """{artigo_id: Posicao}. Stock sem lote só é utilizável em artigos que não controlam lotes."""
+    sem_lote = and_(Movimento.lote_id.is_(None), Artigo.controla_lotes.is_(False))
+    aprovado = and_(Lote.id.is_not(None), Lote.estado_qualidade == "aprovado", _no_prazo())
+    quarentena = and_(Lote.id.is_not(None), Lote.estado_qualidade == "quarentena", _no_prazo())
+    q = (select(Movimento.artigo_id, func.sum(Movimento.quantidade),
+                func.coalesce(func.sum(Movimento.quantidade).filter(or_(sem_lote, aprovado)), 0),
+                func.coalesce(func.sum(Movimento.quantidade).filter(quarentena), 0))
+         .join(Artigo, Artigo.id == Movimento.artigo_id).outerjoin(Lote, Lote.id == Movimento.lote_id)
+         .group_by(Movimento.artigo_id))
+    if artigo_ids is not None:
+        q = q.where(Movimento.artigo_id.in_(artigo_ids))
+    return {a: Posicao(f, u, e) for a, f, u, e in db.execute(q).all()}
+
+
+def posicao(db: Session, artigo_id) -> Posicao:
+    return posicoes(db, [artigo_id]).get(artigo_id, Posicao())
+
+
 def lotes_com_saldo(db: Session, artigo_id) -> list[tuple[Lote, Decimal]]:
-    """Lotes com stock positivo por ordem FEFO."""
+    """Lotes com stock positivo por ordem FEFO (inclui os retidos: ver motivo_retido)."""
     sq = saldos_lotes_sq()
     linhas = db.execute(
         select(Lote, sq.c.s).join(sq, sq.c.lote_id == Lote.id)
@@ -109,6 +152,7 @@ def criar_lote(db: Session, artigo: Artigo, *, numero: str | None, data_producao
     if validade and validade < data_producao:
         raise ErroNegocio("validade_invalida", "A validade não pode ser anterior à data de produção/recepção.")
     lote = Lote(artigo_id=artigo.id, numero=numero, data_producao=data_producao, validade=validade,
+                estado_qualidade="quarentena" if artigo.categoria in ("produto_acabado", "intermedio") else "aprovado",
                 ordem_producao_id=ordem_id, fornecedor_id=fornecedor_id, lote_fornecedor=lote_fornecedor, is_demo=is_demo)
     db.add(lote)
     db.flush()
@@ -201,15 +245,23 @@ def registar_saida(db: Session, ctx: Contexto, artigo_id, quantidade: Decimal, *
         sl = saldo_lote(db, lote.id)
         if quantidade > sl:
             raise ErroNegocio("stock_insuficiente", f"O lote {lote.numero} só tem {fmt_qtd(sl, artigo.unidade)}.")
+        if tipo != "perda" and (motivo_r := motivo_retido(lote, data_mov)):
+            raise ErroNegocio("lote_retido", f"O lote {lote.numero} de {artigo.nome} não pode ser vendido nem usado: {motivo_r}.")
         partes = [(lote.id, quantidade)]
     else:
-        falta = quantidade
+        falta, retidos = quantidade, []
         for lote, s in lotes_com_saldo(db, artigo.id):
+            if tipo != "perda" and (motivo_r := motivo_retido(lote, data_mov)):
+                retidos.append(f"lote {lote.numero}: {fmt_qtd(s, artigo.unidade)}, {motivo_r}")
+                continue
             usar = min(s, falta)
             partes.append((lote.id, usar))
             falta -= usar
             if falta <= 0:
                 break
+        if falta > 0 and retidos:
+            raise ErroNegocio("stock_retido", f"Faltam {fmt_qtd(falta, artigo.unidade)} de {artigo.nome} que possam ser vendidos ou "
+                              f"usados. Stock retido: {'; '.join(retidos)}.")
         if falta > 0:
             raise ErroNegocio("stock_sem_lote", f"Há {fmt_qtd(falta, artigo.unidade)} de {artigo.nome} sem lote atribuído; "
                               "faça um inventário físico para regularizar.")
@@ -272,10 +324,18 @@ def registar_inventario(db: Session, ctx: Contexto, artigo_id, quantidade_contad
 # --- Relatórios -------------------------------------------------------------
 
 def abaixo_minimo(db: Session) -> list[tuple[Artigo, Decimal]]:
+    """Stock abaixo do mínimo, sem contar lotes expirados nem rejeitados."""
     artigos = db.scalars(select(Artigo).where(Artigo.activo.is_(True))).unique().all()
-    s = saldos(db)
-    linhas = [(a, s.get(a.id, Decimal(0))) for a in artigos]
+    p = posicoes(db)
+    linhas = [(a, p.get(a.id, Posicao()).previsto) for a in artigos]
     return sorted([(a, q) for a, q in linhas if q < a.stock_minimo], key=lambda x: (x[1] > 0, x[0].nome))
+
+
+def lotes_em_quarentena(db: Session) -> list[tuple[Lote, Decimal]]:
+    sq = saldos_lotes_sq()
+    linhas = db.execute(select(Lote, sq.c.s).join(sq, sq.c.lote_id == Lote.id)
+                        .where(Lote.estado_qualidade == "quarentena", sq.c.s > 0, _no_prazo()).order_by(Lote.criado_em)).unique().all()
+    return [(l, s) for l, s in linhas]
 
 
 def proximos_validade(db: Session, dias: int) -> list[tuple[Lote, Decimal]]:

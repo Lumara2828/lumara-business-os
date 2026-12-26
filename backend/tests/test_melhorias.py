@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from app.core.formato import fkz, fpct
 from app.core.tempo import hoje
+from tests.conftest import aprovar_lotes
 from tests.test_stock_producao import catalogo  # noqa: F401  (fixture)
 
 
@@ -249,6 +250,7 @@ def test_produto_intermedio_e_custo_que_passa(equipa):
                                         "data_prevista": hoje().isoformat(), "criar_tarefa": False}).json()
     diana.post(f"/producao/ordens/{o['id']}/iniciar")
     assert diana.post(f"/producao/ordens/{o['id']}/concluir", {"quantidade_produzida": "2000"}).status_code == 200
+    aprovar_lotes(luisa, base["id"])
     assert D(luisa.get(f"/stock/artigos/{base['id']}").json()["custo_unitario"]) == D("10")
     # O sabonete consome a base e herda o custo: 100 g × 10 Kz = 1000 Kz por unidade.
     o2 = diana.post("/producao/ordens", {"ficha_id": fs.json()["id"], "quantidade_planeada": "10", "data_inicio": hoje().isoformat(),
@@ -304,6 +306,7 @@ def test_kits_escolha_na_venda(equipa):
     oleo = mk(codigo="OL-001", nome="Óleo corporal", categoria="produto_acabado", unidade="un", stock_minimo="0")
     for a in (lav, mel, oleo):
         _entrada(luisa, a, 10, custo_unitario="1000", lote_numero=f"L-{a['codigo']}", validade=(hoje() + timedelta(days=200)).isoformat())
+        aprovar_lotes(luisa, a["id"])
     kit = luisa.post("/stock/artigos", {"codigo": "KIT-DUO", "nome": "Kit Duo", "categoria": "kit", "unidade": "un", "stock_minimo": "5",
                                         "kit_limite": "3"}).json()
     assert kit["controla_lotes"] is False and kit["stock_minimo"] == "0.000"

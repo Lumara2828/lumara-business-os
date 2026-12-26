@@ -38,11 +38,11 @@ def codigo(o: OrdemProducao) -> str:
 def necessidades(db: Session, ficha: FichaTecnica, quantidade: Decimal) -> list[dict]:
     """Quantidade de cada ingrediente para produzir `quantidade` unidades, com o disponível e a falta."""
     factor = Decimal(quantidade) / ficha.rendimento
-    saldos = stock.saldos(db, [i.artigo_id for i in ficha.ingredientes])
+    saldos = stock.posicoes(db, [i.artigo_id for i in ficha.ingredientes])
     linhas = []
     for i in ficha.ingredientes:
         precisa = stock.q3(i.quantidade * factor)
-        disp = saldos.get(i.artigo_id, Decimal(0))
+        disp = saldos.get(i.artigo_id, stock.Posicao()).utilizavel
         linhas.append({"artigo": i.artigo, "necessario": precisa, "disponivel": disp,
                        "falta": max(Decimal(0), precisa - disp), "custo_unitario": i.artigo.custo_unitario})
     return linhas
@@ -145,6 +145,10 @@ def concluir(db: Session, ctx: Contexto, o: OrdemProducao, quantidade_produzida:
             t.versao += 1
             registar(db, utilizador_id=ctx.utilizador.id, accao="mudar_estado", entidade="tarefa", entidade_id=t.id,
                      resumo=f"T-{t.numero:04d} concluída automaticamente com a {ref}", alteracoes={"estado": ["", "concluida"]}, ip=ctx.ip)
+    from app.modules.notificacoes.service import notificar_ceo
+    notificar_ceo(db, "controlo_qualidade", f"Lote em quarentena: {o.produto.nome}",
+                  f"O lote {m.lote.numero} ({ref}) aguarda controlo de qualidade antes de poder ser vendido ou usado.",
+                  "/stock", chave_dedup=f"quarentena:{m.lote_id}", excepto=ctx.utilizador.id)
     if o.criado_por_id != ctx.utilizador.id:
         notificar(db, o.criado_por_id, "producao_concluida", f"{ref} concluída: {o.produto.nome}",
                   f"{stock.fmt_qtd(quantidade_produzida, o.produto.unidade)} no lote {m.lote.numero}.", "/producao")

@@ -138,6 +138,9 @@ def resumo_executivo(db: Session) -> dict:
     for a, q in stock.abaixo_minimo(db):
         if q <= 0:
             intervencao.append(f"Ruptura de stock: {a.nome}.")
+    n_quar = sum(1 for p in stock.lotes_em_quarentena(db))
+    if n_quar:
+        intervencao.append(f"{n_quar} lote(s) em quarentena a aguardar controlo de qualidade.")
     for lote, q in stock.proximos_validade(db, 0):
         if lote.validade < d:
             intervencao.append(f"Lote {lote.numero} de {lote.artigo.nome} expirado com stock ({stock.fmt_qtd(q, lote.artigo.unidade)}): decidir destino.")

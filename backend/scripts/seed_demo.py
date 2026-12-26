@@ -54,6 +54,9 @@ def limpar(db):
     db.execute(text("DELETE FROM eventos WHERE is_demo"))
     db.execute(text("DELETE FROM clientes WHERE is_demo"))
     db.execute(text("DELETE FROM precos WHERE is_demo"))
+    db.execute(text("ALTER TABLE controlos_qualidade DISABLE TRIGGER controlos_qualidade_imutavel"))
+    db.execute(text("DELETE FROM controlos_qualidade WHERE lote_id IN (SELECT id FROM lotes WHERE artigo_id IN (SELECT id FROM artigos WHERE is_demo))"))
+    db.execute(text("ALTER TABLE controlos_qualidade ENABLE TRIGGER controlos_qualidade_imutavel"))
     db.execute(text("DELETE FROM lotes WHERE artigo_id IN (SELECT id FROM artigos WHERE is_demo)"))
     db.execute(text("DELETE FROM ordens_producao WHERE is_demo"))
     db.execute(text("DELETE FROM ficha_ingredientes WHERE ficha_id IN (SELECT id FROM fichas_tecnicas WHERE is_demo)"))
@@ -265,6 +268,9 @@ def semear_producao(db, diana, luisa):
     db.flush()
     db.refresh(feita)
     prod.concluir(db, ctx, feita, D(28), numero_lote=None, validade=None, notas="Duas unidades com vedação defeituosa.")
+    from app.modules.stock.qualidade import DadosControlo, registar_controlo
+    registar_controlo(db, Contexto(utilizador=luisa, sessao=None, ip=None), feita.lote_id, DadosControlo(
+        decisao="aprovado", ph_nao_aplicavel=True, aspecto="[DEMO] Límpido, sem partículas; frascos bem vedados."))
     db.add(OrdemProducao(ficha_id=ficha.id, produto_id=ficha.produto_id, quantidade_planeada=D(20), responsavel_id=diana.id,
                          data_inicio=d, data_prevista=d + timedelta(days=2), criado_por_id=luisa.id, is_demo=True))
     db.flush()

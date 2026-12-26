@@ -103,3 +103,11 @@ def equipa(api, db):
     maira = Pessoa(api, _criar(db, "Maira", "maira@teste.ao", "marketing"))
     diana = Pessoa(api, _criar(db, "Diana", "diana@teste.ao", "producao"))
     return luisa, maira, diana
+
+
+def aprovar_lotes(ceo, artigo_id):
+    """Aprova os lotes em quarentena de um artigo (dados de teste)."""
+    for l in ceo.get("/stock/lotes", params={"artigo_id": artigo_id}).json():
+        if l["estado_qualidade"] == "quarentena":
+            r = ceo.post(f"/stock/lotes/{l['id']}/controlos", {"decisao": "aprovado", "aspecto": "Conforme", "ph_nao_aplicavel": True})
+            assert r.status_code == 201, r.text

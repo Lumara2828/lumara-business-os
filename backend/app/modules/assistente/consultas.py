@@ -125,7 +125,7 @@ def o_que_produzir(db: Session, ctx: Contexto) -> Resultado:
     from app.modules.vendas.models import Encomenda, LinhaEncomenda
 
     produtos = db.scalars(select(Artigo).where(Artigo.categoria.in_(("produto_acabado", "intermedio")), Artigo.activo.is_(True)).order_by(Artigo.nome)).unique().all()
-    saldos = stock.saldos(db, [a.id for a in produtos])
+    saldos = stock.posicoes(db, [a.id for a in produtos])
     encomendado = dict(db.execute(
         select(LinhaEncomenda.artigo_id, func.sum(LinhaEncomenda.quantidade)).join(Encomenda)
         .where(Encomenda.estado.in_(("recebida", "em_preparacao"))).group_by(LinhaEncomenda.artigo_id)).all())
@@ -134,7 +134,7 @@ def o_que_produzir(db: Session, ctx: Contexto) -> Resultado:
         .where(OrdemProducao.estado.in_(("planeada", "em_curso"))).group_by(OrdemProducao.produto_id)).all())
     linhas = []
     for a in produtos:
-        disp = saldos.get(a.id, Decimal(0)) - stock_reservado(db, a.id)
+        disp = saldos.get(a.id, stock.Posicao()).previsto - stock_reservado(db, a.id)
         enc = encomendado.get(a.id, Decimal(0))
         prod = em_producao.get(a.id, Decimal(0))
         sugerido = max(Decimal(0), a.stock_minimo + enc - disp - prod)

@@ -34,7 +34,7 @@ export default function Producao() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="titulo-pagina">Produção</h1>
-          <p className="text-sm text-terra-700">Ao concluir uma ordem, o stock do produto acabado entra num lote novo e as matérias-primas são consumidas segundo a ficha técnica.</p></div>
+          <p className="text-sm text-terra-700">Ao concluir uma ordem, o produto entra num lote novo, em quarentena até a CEO o aprovar, e as matérias-primas são consumidas segundo a ficha técnica.</p></div>
         {pode("producao.ordens") && <button className="btn-primario" onClick={() => setNova({})}>+ Ordem de produção</button>}
       </div>
       {r && (
@@ -192,11 +192,11 @@ function DetalheOrdem({ id, aoFechar, aoMudar }: { id: string; aoFechar: () => v
           {pode("producao.ordens") && <button className="btn-secundario" onClick={() => setNc(true)}>Registar não conformidade</button>}
           <span className="flex-1" />
           {o.pode_operar && <button className="btn-fantasma text-alerta" onClick={() => { const m = prompt("Motivo do cancelamento:"); if (m?.trim()) accao(() => api.post(`/producao/ordens/${o.id}/cancelar`, { motivo: m }), "Ordem cancelada."); }}>Cancelar ordem</button>}
-          {o.lote && <button className="btn-secundario" onClick={() => setRastrear(o.lote!.id)}>Rastreabilidade do lote</button>}
+          {o.lote && <button className="btn-secundario" onClick={() => setRastrear(o.lote!.id)}>Qualidade e rastreabilidade do lote</button>}
         </div>
         {concluir && (
           <form className="rounded-xl border border-folha-300 bg-folha-50 p-4 grid sm:grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault();
-            accao(() => api.post(`/producao/ordens/${o.id}/concluir`, { quantidade_produzida: c.quantidade_produzida, numero_lote: c.numero_lote || null, validade: c.validade || null, notas: c.notas || null }), "Ordem concluída: lote criado e stock actualizado."); }}>
+            accao(() => api.post(`/producao/ordens/${o.id}/concluir`, { quantidade_produzida: c.quantidade_produzida, numero_lote: c.numero_lote || null, validade: c.validade || null, notas: c.notas || null }), "Ordem concluída: lote criado, em quarentena até ao controlo de qualidade."); }}>
             <div><label className="rotulo" htmlFor="op-prod">Quantidade efectivamente produzida *</label><input id="op-prod" type="number" min={0} step="any" className="campo" value={c.quantidade_produzida} onChange={(e) => setC({ ...c, quantidade_produzida: e.target.value })} /></div>
             <div><label className="rotulo">N.º de lote (vazio = automático)</label><input className="campo" value={c.numero_lote} onChange={(e) => setC({ ...c, numero_lote: e.target.value })} /></div>
             <div><label className="rotulo">Validade (vazio = segundo a ficha)</label><CampoData className="campo" value={c.validade} onChange={(e) => setC({ ...c, validade: e.target.value })} /></div>

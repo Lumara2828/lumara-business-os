@@ -31,6 +31,8 @@ Fonte de verdade: `backend/app/core/permissions.py` (testada em `tests/test_perm
 | Criar/editar artigos e fornecedores | ● | | ● |
 | Entradas, saídas, perdas, inventário físico | ● | | ● |
 | Fichas técnicas (criar, nova versão) | ● | | ● |
+| Controlo de qualidade dos lotes: registar e rejeitar | ● | | ● |
+| Controlo de qualidade dos lotes: aprovar | ● | | |
 | Ordens de produção (criar para si, iniciar, concluir, cancelar) | ● | | ● |
 | Atribuir ordens a outra pessoa | ● | | |
 | Registar e resolver não conformidades | ● | | ● |

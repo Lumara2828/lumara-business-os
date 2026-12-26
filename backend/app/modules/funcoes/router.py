@@ -42,6 +42,7 @@ ROTULO_PERMISSAO: dict[P, str] = {
     P.CONFIGURACAO_GERIR: "Alterar definições e automações",
     P.PRODUCAO_ORDENS: "Criar e executar ordens de produção",
     P.PRODUCAO_FICHAS_TECNICAS: "Criar e editar fichas técnicas",
+    P.QUALIDADE_APROVAR: "Aprovar lotes para venda ou uso",
     P.STOCK_VER: "Consultar quantidades em stock",
     P.STOCK_MOVIMENTAR: "Registar entradas, saídas, perdas e inventários",
     P.STOCK_VER_VALOR: "Ver custos e valor do stock",

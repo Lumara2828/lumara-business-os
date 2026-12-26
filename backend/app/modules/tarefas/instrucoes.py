@@ -82,6 +82,8 @@ def _receita(db: Session, ordem) -> dict:
         lotes, falta = [], precisa
         disponivel = Decimal(0)
         for lote, saldo in (stock.lotes_com_saldo(db, a.id) if a.controla_lotes else []):
+            if stock.motivo_retido(lote):
+                continue
             disponivel += saldo
             if falta > 0:
                 usar = min(saldo, falta)

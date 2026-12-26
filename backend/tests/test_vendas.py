@@ -7,6 +7,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.tempo import hoje
 from app.modules.notificacoes.models import Notificacao
+from tests.conftest import aprovar_lotes
 
 
 def D(v):
@@ -22,6 +23,7 @@ def loja(equipa):
         a = diana.post("/stock/artigos", {"codigo": cod, "nome": nome, "categoria": "produto_acabado", "unidade": "un", "stock_minimo": "2"}).json()
         diana.post("/stock/movimentos/entrada", {"artigo_id": a["id"], "quantidade": str(qtd), "lote_numero": f"L-{cod}-A",
                                                  "validade": (hoje() + timedelta(days=val)).isoformat()})
+        aprovar_lotes(luisa, a["id"])
         prods[cod] = a
     luisa.put(f"/stock/artigos/{prods['PA-UNHAS']['id']}", {**{k: prods['PA-UNHAS'][k] for k in ("codigo", "nome", "categoria", "unidade", "stock_minimo")},
                                                          "custo_unitario": "1500"})

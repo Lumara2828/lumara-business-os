@@ -7,6 +7,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.tempo import hoje
 from app.modules.notificacoes.models import Notificacao
+from tests.conftest import aprovar_lotes
 
 
 def D(v):
@@ -111,7 +112,11 @@ def test_ordem_de_producao_completa(equipa, catalogo, db):
     assert c["estado"] == "concluida" and c["lote"]["numero"].startswith("L") and c["rendimento_pct"] == "95.0"
     assert c["lote"]["validade"] == (hoje() + timedelta(days=180)).isoformat()
     # Consumo segundo a ficha (sobre a quantidade planeada): 600 ml óleo, 20 frascos
-    assert _disp(diana, oleo) == 400 and _disp(diana, frasco) == 5 and _disp(diana, produto) == 19
+    assert _disp(diana, oleo) == 400 and _disp(diana, frasco) == 5
+    # O lote novo fica em quarentena até ser aprovado
+    assert _disp(diana, produto) == 0
+    aprovar_lotes(luisa, produto["id"])
+    assert _disp(diana, produto) == 19
     # Custo: (600×2 + 20×50) = 2200 Kz → só a CEO vê
     assert D(luisa.get(f"/producao/ordens/{o['id']}").json()["custo_materiais"]) == 2200
     assert diana.get(f"/producao/ordens/{o['id']}").json()["custo_materiais"] is None
@@ -183,5 +188,5 @@ def test_validade_e_ruptura_nos_relatorios_e_dashboard(equipa, catalogo, db):
     assert len(exc["lotes_expirados"]) == 1
     assert {a["nome"] for a in exc["stock_critico"]} >= {"Frasco 30 ml", "Óleo corporal 30 ml"}
     dash = luisa.get("/dashboard/executivo").json()
-    assert dash["stock"]["lotes_expirados"] == 1 and dash["stock"]["rupturas"] == 2
+    assert dash["stock"]["lotes_expirados"] == 1 and dash["stock"]["rupturas"] == 3  # o óleo expirado não conta como stock
     assert any("expirado" in x for x in dash["resumo"]["intervencao_ceo"])

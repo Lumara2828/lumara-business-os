@@ -74,7 +74,7 @@ def evento_saida(ctx: Contexto, ev: Evento, db: Session, detalhe: bool = False) 
     if not detalhe:
         return s
     vend = _vendido(db, ev.id)
-    disp = stock.saldos(db, [p.artigo_id for p in ev.produtos])
+    disp = stock.posicoes(db, [p.artigo_id for p in ev.produtos])
     prods = []
     for p in ev.produtos:
         v = vend.get(p.artigo_id, Decimal(0))
@@ -82,7 +82,7 @@ def evento_saida(ctx: Contexto, ev: Evento, db: Session, detalhe: bool = False) 
         if p.quantidade_levada is not None and p.quantidade_devolvida is not None:
             dif = p.quantidade_levada - v - p.quantidade_devolvida
         prods.append({"id": p.id, "artigo": {"id": p.artigo.id, "nome": p.artigo.nome, "unidade": p.artigo.unidade},
-                      "quantidade_planeada": str(p.quantidade_planeada), "disponivel_stock": str(disp.get(p.artigo_id, 0)),
+                      "quantidade_planeada": str(p.quantidade_planeada), "disponivel_stock": str(disp.get(p.artigo_id, stock.Posicao()).utilizavel),
                       "quantidade_levada": None if p.quantidade_levada is None else str(p.quantidade_levada),
                       "quantidade_vendida": str(v), "quantidade_devolvida": None if p.quantidade_devolvida is None else str(p.quantidade_devolvida),
                       "diferenca": None if dif is None else str(dif)})

@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
-import type { Artigo, Fornecedor, Lote, Movimento } from "../api/types";
+import type { Artigo, ControloQualidade, Fornecedor, Lote, Movimento } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useToast } from "../components/Toast";
+import { QualidadeBadge, QualidadeLote } from "../components/QualidadeLote";
 import { Carregando, Demo, ErroCaixa, Kpi, Modal, Seccao, Vazio } from "../components/ui";
 import { CATEGORIAS_ARTIGO, fData, fDataHora, fMoeda, fQtd, hojeIso, UNIDADES, pl } from "../lib/formato";
 import { mensagemErro, useDados } from "../lib/useDados";
@@ -30,6 +31,7 @@ export default function Stock() {
   const [editar, setEditar] = useState<Artigo | "novo" | null>(null);
   const [detalhe, setDetalhe] = useState<string | null>(null);
   const [rastrear, setRastrear] = useState<string | null>(null);
+  const [versaoLotes, setVersaoLotes] = useState(0);
   const artigos = useDados(() => api.get<Artigo[]>("/stock/artigos", { categoria, pesquisa: pesquisa.trim(), abaixo_minimo: soAbaixo || undefined }), [categoria, pesquisa, soAbaixo]);
   const recarregar = () => { artigos.recarregar(); };
 
@@ -73,7 +75,7 @@ export default function Stock() {
           )}
         </>
       )}
-      {aba === "lotes" && <Lotes aoRastrear={setRastrear} />}
+      {aba === "lotes" && <Lotes key={versaoLotes} aoRastrear={setRastrear} />}
       {aba === "movimentos" && <Movimentos />}
       {aba === "relatorios" && <RelatoriosStock aoAbrir={setDetalhe} />}
       {aba === "fornecedores" && <Fornecedores mexer={mexer} />}
@@ -82,7 +84,7 @@ export default function Stock() {
       {editar && <FormArtigo artigo={editar === "novo" ? null : editar} aoFechar={() => setEditar(null)} aoGuardar={() => { setEditar(null); recarregar(); }} />}
       {detalhe && <DetalheArtigo id={detalhe} aoFechar={() => setDetalhe(null)} mexer={mexer}
         aoAccao={(tipo, a) => { setDetalhe(null); setAccao({ tipo, artigo: a }); }} aoEditar={(a) => { setDetalhe(null); setEditar(a); }} aoRastrear={setRastrear} />}
-      {rastrear && <Rastreabilidade id={rastrear} aoFechar={() => setRastrear(null)} />}
+      {rastrear && <Rastreabilidade id={rastrear} aoFechar={() => setRastrear(null)} aoMudar={() => { setVersaoLotes((v) => v + 1); recarregar(); }} />}
     </div>
   );
 }
@@ -143,6 +145,8 @@ function DetalheArtigo({ id, aoFechar, mexer, aoAccao, aoEditar, aoRastrear }: {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
             <Info r="Código" v={x.codigo} /><Info r="Categoria" v={CATEGORIAS_ARTIGO[x.categoria]} />
             <Info r="Disponível" v={fQtd(x.disponivel, x.unidade)} /><Info r="Stock mínimo" v={fQtd(x.stock_minimo, x.unidade)} />
+            {Number(x.em_quarentena) > 0 && <Info r="Em quarentena" v={fQtd(x.em_quarentena, x.unidade)} />}
+            {Number(x.bloqueado) > 0 && <Info r="Expirado ou rejeitado" v={fQtd(x.bloqueado, x.unidade)} />}
             <Info r="Fornecedor" v={x.fornecedor ? limpa(x.fornecedor.nome) : "—"} /><Info r="Lotes" v={x.controla_lotes ? "Controla lotes" : "Sem lotes"} />
             {x.custo_unitario !== null && <Info r="Custo médio" v={`${fMoeda(x.custo_unitario)} / ${UNIDADES[x.unidade]}`} />}
             {x.valor_stock !== null && <Info r="Valor em stock" v={fMoeda(x.valor_stock)} />}
@@ -162,7 +166,8 @@ function DetalheArtigo({ id, aoFechar, mexer, aoAccao, aoEditar, aoRastrear }: {
                   <li key={l.id} className="py-2 flex flex-wrap items-center gap-3">
                     <span className="font-medium w-36">{l.numero}</span><span>{fQtd(l.saldo, x.unidade)}</span>
                     <span className={`text-xs ${l.expirado ? "text-alerta font-medium" : "text-terra-700"}`}>{l.estado_validade}</span>
-                    <span className="flex-1" /><button className="btn-fantasma text-xs" onClick={() => aoRastrear(l.id)}>Rastreabilidade</button>
+                    <QualidadeBadge lote={l} />
+                    <span className="flex-1" /><button className="btn-fantasma text-xs" onClick={() => aoRastrear(l.id)}>Qualidade e origem</button>
                   </li>))}</ul>
               )}
             </div>
@@ -205,14 +210,15 @@ function Lotes({ aoRastrear }: { aoRastrear: (id: string) => void }) {
   return (
     <div className="cartao overflow-x-auto">
       <table className="w-full text-sm min-w-[640px]">
-        <thead className="text-xs text-terra-700 border-b border-linho"><tr><th className="text-left p-3">Lote</th><th className="text-left">Artigo</th><th className="text-right">Saldo</th><th className="text-left pl-4">Produção / recepção</th><th className="text-left">Validade</th><th /></tr></thead>
+        <thead className="text-xs text-terra-700 border-b border-linho"><tr><th className="text-left p-3">Lote</th><th className="text-left">Artigo</th><th className="text-right">Saldo</th><th className="text-left pl-4">Produção / recepção</th><th className="text-left">Validade</th><th className="text-left">Qualidade</th><th /></tr></thead>
         <tbody className="divide-y divide-linho/60">
           {lotes.dados.map((l) => (
             <tr key={l.id}>
               <td className="p-3 font-medium">{l.numero}</td><td>{limpa(l.artigo.nome)}</td>
               <td className="text-right">{fQtd(l.saldo, l.artigo.unidade)}</td><td className="pl-4">{fData(l.data_producao)}</td>
               <td className={l.expirado ? "text-alerta font-medium" : ""}>{l.estado_validade}</td>
-              <td className="text-right pr-3"><button className="btn-fantasma text-xs" onClick={() => aoRastrear(l.id)}>Rastreabilidade</button></td>
+              <td className="pr-2"><QualidadeBadge lote={l} /></td>
+              <td className="text-right pr-3"><button className="btn-fantasma text-xs" onClick={() => aoRastrear(l.id)}>Qualidade e origem</button></td>
             </tr>))}
         </tbody>
       </table>
@@ -435,7 +441,7 @@ function FormMovimento({ accao, aoFechar, aoGuardar }: { accao: NonNullable<Acca
         {artigo?.controla_lotes && accao.tipo !== "entrada" && (
           <div><label className="rotulo">Lote</label><select className="campo" value={f.lote_id} onChange={(e) => m("lote_id", e.target.value)}>
             <option value="">{accao.tipo === "saida" ? "Automático (primeiro a expirar)" : "Stock sem lote / novo lote"}</option>
-            {lotes.dados?.map((l) => <option key={l.id} value={l.id}>{l.numero} — {fQtd(l.saldo, artigo.unidade)} · {l.estado_validade}</option>)}</select></div>
+            {lotes.dados?.map((l) => <option key={l.id} value={l.id} disabled={accao.tipo === "saida" && f.tipo !== "perda" && !!l.motivo_retido}>{l.numero} — {fQtd(l.saldo, artigo.unidade)} · {l.motivo_retido ?? l.estado_validade}</option>)}</select></div>
         )}
         {artigo?.controla_lotes && (accao.tipo === "entrada" || (accao.tipo === "inventario" && !f.lote_id)) && <>
           <div><label className="rotulo">N.º de lote (vazio = automático)</label><input className="campo" value={f.lote_numero} onChange={(e) => m("lote_numero", e.target.value)} /></div>
@@ -473,14 +479,15 @@ function FormMovimento({ accao, aoFechar, aoGuardar }: { accao: NonNullable<Acca
   );
 }
 
-export function Rastreabilidade({ id, aoFechar }: { id: string; aoFechar: () => void }) {
-  const { dados: r } = useDados(() => api.get<{ lote: Lote; origem: null | { ordem: { codigo: string; responsavel: string; concluida_em: string }; materiais: Movimento[] };
-    movimentos: Movimento[] }>(`/stock/lotes/${id}/rastreabilidade`), [id]);
+export function Rastreabilidade({ id, aoFechar, aoMudar }: { id: string; aoFechar: () => void; aoMudar?: () => void }) {
+  const { dados: r, recarregar } = useDados(() => api.get<{ lote: Lote; origem: null | { ordem: { codigo: string; responsavel: string; concluida_em: string }; materiais: Movimento[] };
+    movimentos: Movimento[]; controlos: ControloQualidade[] }>(`/stock/lotes/${id}/rastreabilidade`), [id]);
   return (
     <Modal aberto aoFechar={aoFechar} titulo={r ? `Rastreabilidade — lote ${r.lote.numero}` : "Rastreabilidade"} largura="max-w-3xl">
       {!r ? <Carregando /> : (
         <div className="space-y-5 text-sm">
           <p><b>{limpa(r.lote.artigo.nome)}</b> · {r.lote.data_producao && `produzido/recebido a ${fData(r.lote.data_producao)}`} · {r.lote.estado_validade} · saldo {fQtd(r.lote.saldo, r.lote.artigo.unidade)}</p>
+          <QualidadeLote lote={r.lote} controlos={r.controlos} aoMudar={() => { recarregar(); aoMudar?.(); }} />
           {r.origem ? (
             <div>
               <h3 className="font-serif text-lg">Origem: {r.origem.ordem.codigo}</h3>

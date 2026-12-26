@@ -18,6 +18,7 @@ from app.core.database import Base
 from app.core.tipos import criado_em, enum_texto, pk_uuid
 
 CATEGORIAS = ("materia_prima", "embalagem", "produto_acabado", "intermedio", "kit")
+ESTADOS_QUALIDADE = ("quarentena", "aprovado", "rejeitado")
 UNIDADES = ("g", "kg", "ml", "l", "un")
 TIPOS_MOVIMENTO = ("entrada", "saida", "consumo", "producao", "perda", "ajustamento", "inventario", "devolucao")
 
@@ -105,6 +106,9 @@ class Lote(Base):
     ordem_producao_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("ordens_producao.id"))
     fornecedor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("fornecedores.id"))
     lote_fornecedor: Mapped[str | None] = mapped_column(String(80))
+    # Só um lote «aprovado» e dentro do prazo pode ser vendido ou usado na produção (ver stock/qualidade.py).
+    estado_qualidade: Mapped[str] = mapped_column(enum_texto(*ESTADOS_QUALIDADE, nome="estado_qualidade_lote"), nullable=False,
+                                                  default="aprovado", server_default="aprovado", index=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     criado_em: Mapped[datetime] = criado_em()
 
@@ -113,6 +117,31 @@ class Lote(Base):
     __table_args__ = (
         UniqueConstraint("artigo_id", "numero", name="ux_lote_artigo_numero"),
         CheckConstraint("validade IS NULL OR validade >= data_producao", name="lote_validade_valida"),
+    )
+
+
+class ControloQualidade(Base):
+    """Medições e decisões sobre um lote. Imutável (trigger na migração 0014)."""
+    __tablename__ = "controlos_qualidade"
+
+    id: Mapped[uuid.UUID] = pk_uuid()
+    lote_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("lotes.id"), nullable=False, index=True)
+    decisao: Mapped[str | None] = mapped_column(enum_texto(*ESTADOS_QUALIDADE, nome="decisao_qualidade"))  # nulo = só medição
+    ph: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    ph_metodo: Mapped[str | None] = mapped_column(String(120))
+    ph_nao_aplicavel: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    aspecto: Mapped[str | None] = mapped_column(Text)
+    peso_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    observacoes: Mapped[str | None] = mapped_column(Text)
+    registado_por_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("utilizadores.id"), nullable=False)
+    criado_em: Mapped[datetime] = criado_em()
+
+    registado_por = relationship("Utilizador", lazy="joined")
+
+    __table_args__ = (
+        CheckConstraint("ph IS NULL OR (ph >= 0 AND ph <= 14)", name="controlo_ph_valido"),
+        CheckConstraint("ph IS NULL OR NOT ph_nao_aplicavel", name="controlo_ph_coerente"),
+        CheckConstraint("peso_g IS NULL OR peso_g > 0", name="controlo_peso_positivo"),
     )
 
 

@@ -189,7 +189,7 @@ def disponibilidade(db: Session, e: Encomenda) -> list[dict]:
     res = []
     for aid, qtd in necessidades_encomenda(e).items():
         a = db.get(Artigo, aid)
-        disp = stock.saldo(db, aid) - reservado(db, aid, excepto=e.id)
+        disp = stock.posicao(db, aid).utilizavel - reservado(db, aid, excepto=e.id)
         res.append({"artigo": a.nome, "unidade": a.unidade, "necessario": qtd, "disponivel": disp,
                     "falta": max(Decimal(0), qtd - disp)})
     return res

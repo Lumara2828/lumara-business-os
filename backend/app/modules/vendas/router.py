@@ -170,7 +170,7 @@ def precos(ctx: Contexto = Depends(contexto_actual), db: Session = Depends(get_d
         raise proibido()
     actuais = svc.precos_actuais(db)
     from app.modules.stock import service as stock_svc
-    s = stock_svc.saldos(db)
+    s = stock_svc.posicoes(db)
     prods = db.scalars(select(Artigo).where(Artigo.categoria.in_(("produto_acabado", "kit")), Artigo.activo.is_(True))
                        .order_by(Artigo.categoria.desc(), Artigo.nome)).unique().all()
     ceo = ctx.pode(P.STOCK_VER_VALOR)
@@ -189,7 +189,7 @@ def precos(ctx: Contexto = Depends(contexto_actual), db: Session = Depends(get_d
                             for i in (c.opcoes or [])]} for c in a.componentes]}
         res.append({"artigo": {"id": a.id, "codigo": a.codigo, "nome": a.nome, "unidade": a.unidade, "is_demo": a.is_demo,
                                "categoria": a.categoria, "descricao": a.descricao}, "kit": kit,
-                    "preco_kz": None if p is None else str(p), "disponivel": str(s.get(a.id, 0)),
+                    "preco_kz": None if p is None else str(p), "disponivel": str(s.get(a.id, stock_svc.Posicao()).utilizavel),
                     "custo_unitario": (None if a.custo_unitario is None else str(a.custo_unitario)) if ceo else None, "margem_bruta_pct": margem})
     return res
 

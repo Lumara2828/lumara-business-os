@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select, text
 
+from tests.conftest import aprovar_lotes
 from app.core.tempo import hoje
 from app.modules.notificacoes.models import Notificacao
 
@@ -28,6 +29,7 @@ def produto(equipa):
                                         "ingredientes": [{"artigo_id": oleo["id"], "quantidade": "300"}, {"artigo_id": frasco["id"], "quantidade": "10"}]}).json()
     luisa.post("/vendas/precos", {"artigo_id": pa["id"], "preco_kz": "2000"})
     luisa.post("/stock/movimentos/entrada", {"artigo_id": pa["id"], "quantidade": "10", "custo_unitario": "500", "lote_numero": "L1"})
+    aprovar_lotes(luisa, pa["id"])
     cli = maira.post("/vendas/clientes", {"nome": "Cliente F"}).json()
     e = maira.post("/vendas/encomendas", {"cliente_id": cli["id"], "canal": "loja", "linhas": [{"artigo_id": pa["id"], "quantidade": "4"}]}).json()
     for est in ("pronta", "entregue"):

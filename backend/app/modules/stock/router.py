@@ -19,7 +19,8 @@ from app.core.tempo import hoje
 from app.dependencies import Contexto, requer
 from app.modules.configuracao import service as config
 from app.modules.stock import service as svc
-from app.modules.stock.models import Artigo, Fornecedor, Lote, Movimento
+from app.modules.stock import qualidade
+from app.modules.stock.models import Artigo, ControloQualidade, Fornecedor, Lote, Movimento
 
 router = APIRouter(prefix="/stock", tags=["Stock"])
 
@@ -112,13 +113,14 @@ def _normalizar(dados: ArtigoIn) -> None:
         dados.kit_limite = None
 
 
-def artigo_saida(ctx: Contexto, a: Artigo, saldo: Decimal, datas: tuple | None = None) -> dict:
-    v = _valor(ctx)
+def artigo_saida(ctx: Contexto, a: Artigo, pos: svc.Posicao, datas: tuple | None = None) -> dict:
+    v, saldo = _valor(ctx), pos.fisico
     entrada, saida = datas or (None, None)
     return {
         "id": a.id, "codigo": a.codigo, "nome": a.nome, "categoria": a.categoria, "unidade": a.unidade,
-        "stock_minimo": str(a.stock_minimo), "disponivel": str(saldo), "abaixo_minimo": saldo < a.stock_minimo,
-        "ruptura": saldo <= 0, "fornecedor": {"id": a.fornecedor.id, "nome": a.fornecedor.nome} if a.fornecedor else None,
+        "stock_minimo": str(a.stock_minimo), "disponivel": str(pos.utilizavel),
+        "em_quarentena": str(pos.quarentena), "bloqueado": str(saldo - pos.previsto), "abaixo_minimo": pos.previsto < a.stock_minimo,
+        "ruptura": pos.previsto <= 0, "fornecedor": {"id": a.fornecedor.id, "nome": a.fornecedor.nome} if a.fornecedor else None,
         "controla_lotes": a.controla_lotes, "descricao": a.descricao, "activo": a.activo, "is_demo": a.is_demo,
         "ultima_entrada": entrada, "ultima_saida": saida,
         "custo_unitario": (None if a.custo_unitario is None else str(a.custo_unitario)) if v else None,
@@ -143,9 +145,9 @@ def artigos(categoria: Categoria | None = None, pesquisa: str | None = Query(def
     if pesquisa:
         q = q.where(or_(contem(Artigo.nome, pesquisa), contem(Artigo.codigo, pesquisa)))
     lista = db.scalars(q.order_by(Artigo.categoria, Artigo.nome)).unique().all()
-    s = svc.saldos(db, [a.id for a in lista])
+    s = svc.posicoes(db, [a.id for a in lista])
     datas = svc.ultimas_datas(db)
-    res = [artigo_saida(ctx, a, s.get(a.id, Decimal(0)), datas.get(a.id)) for a in lista]
+    res = [artigo_saida(ctx, a, s.get(a.id, svc.Posicao()), datas.get(a.id)) for a in lista]
     return [r for r in res if r["abaixo_minimo"]] if abaixo_minimo else res
 
 
@@ -163,7 +165,7 @@ def criar_artigo(dados: ArtigoIn, ctx: Contexto = Depends(requer(P.STOCK_MOVIMEN
              resumo=f"Criou o artigo {a.codigo} «{a.nome}» ({svc.ROTULO_CATEGORIA[a.categoria]})", ip=ctx.ip)
     db.commit()
     db.refresh(a)
-    return artigo_saida(ctx, a, Decimal(0))
+    return artigo_saida(ctx, a, svc.Posicao())
 
 
 @router.put("/artigos/{aid}")
@@ -189,7 +191,7 @@ def editar_artigo(aid: UUID, dados: ArtigoIn, ctx: Contexto = Depends(requer(P.S
              resumo=f"Actualizou o artigo {a.codigo}", alteracoes=diferencas(antes, novos), ip=ctx.ip)
     db.commit()
     db.refresh(a)
-    return artigo_saida(ctx, a, svc.saldo(db, a.id))
+    return artigo_saida(ctx, a, svc.posicao(db, a.id))
 
 
 class ComponenteIn(BaseModel):
@@ -225,7 +227,7 @@ def definir_componentes(aid: UUID, componentes: list[ComponenteIn], ctx: Context
              resumo=f"Definiu a composição do kit {a.codigo} ({len(componentes)} componente(s))", ip=ctx.ip)
     db.commit()
     db.refresh(a)
-    return artigo_saida(ctx, a, Decimal(0))
+    return artigo_saida(ctx, a, svc.Posicao())
 
 
 @router.get("/artigos/{aid}")
@@ -233,7 +235,7 @@ def artigo(aid: UUID, ctx: Contexto = Depends(requer(P.STOCK_VER)), db: Session 
     a = db.get(Artigo, aid)
     if a is None:
         raise nao_encontrado("Artigo")
-    saida = artigo_saida(ctx, a, svc.saldo(db, a.id), svc.ultimas_datas(db).get(a.id))
+    saida = artigo_saida(ctx, a, svc.posicao(db, a.id), svc.ultimas_datas(db).get(a.id))
     saida["lotes"] = [lote_saida(l, s) for l, s in svc.lotes_com_saldo(db, a.id)]
     return saida
 
@@ -368,6 +370,8 @@ def lote_saida(l: Lote, saldo: Decimal | None = None) -> dict:
             "unidade": l.artigo.unidade, "categoria": l.artigo.categoria}, "data_producao": l.data_producao,
             "validade": l.validade, "estado_validade": svc.descrever_validade(l),
             "expirado": l.validade is not None and l.validade < hoje(), "ordem_producao_id": l.ordem_producao_id,
+            "estado_qualidade": l.estado_qualidade,
+            "estado_qualidade_rotulo": qualidade.ROTULO_QUALIDADE[l.estado_qualidade], "motivo_retido": svc.motivo_retido(l),
             "lote_fornecedor": l.lote_fornecedor, "saldo": None if saldo is None else str(saldo), "is_demo": l.is_demo}
 
 
@@ -385,6 +389,30 @@ def lotes(artigo_id: UUID | None = None, com_stock: bool = True, ctx: Contexto =
     return [lote_saida(l, s) for l, s in linhas]
 
 
+class ControloIn(BaseModel):
+    decisao: Literal["quarentena", "aprovado", "rejeitado"] | None = None
+    ph: Decimal | None = Field(default=None, ge=0, le=14, max_digits=4, decimal_places=2)
+    ph_metodo: str | None = Field(default=None, max_length=120)
+    ph_nao_aplicavel: bool = False
+    aspecto: str | None = Field(default=None, max_length=1000)
+    peso_g: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    observacoes: str | None = Field(default=None, max_length=2000)
+
+
+def controlo_saida(c: ControloQualidade) -> dict:
+    return {"id": c.id, "decisao": c.decisao, "decisao_rotulo": qualidade.ROTULO_QUALIDADE.get(c.decisao),
+            "ph": None if c.ph is None else str(c.ph), "ph_metodo": c.ph_metodo, "ph_nao_aplicavel": c.ph_nao_aplicavel,
+            "aspecto": c.aspecto, "peso_g": None if c.peso_g is None else str(c.peso_g), "observacoes": c.observacoes,
+            "registado_por": c.registado_por.nome, "criado_em": c.criado_em}
+
+
+@router.post("/lotes/{lid}/controlos", status_code=201)
+def registar_controlo(lid: UUID, dados: ControloIn, ctx: Contexto = Depends(requer(P.PRODUCAO_ORDENS)), db: Session = Depends(get_db)):
+    c = qualidade.registar_controlo(db, ctx, lid, qualidade.DadosControlo(**dados.model_dump()))
+    db.commit()
+    return controlo_saida(c)
+
+
 @router.get("/lotes/{lid}/rastreabilidade")
 def rastreabilidade(lid: UUID, ctx: Contexto = Depends(requer(P.STOCK_VER)), db: Session = Depends(get_db)):
     """Para trás: de que ordem e de que lotes de matérias-primas veio. Para a frente: onde foi usado/vendido."""
@@ -400,7 +428,9 @@ def rastreabilidade(lid: UUID, ctx: Contexto = Depends(requer(P.STOCK_VER)), db:
                             "concluida_em": o.concluida_em},
                   "materiais": [movimento_saida(ctx, m) for m in consumos]}
     movs = db.scalars(select(Movimento).where(Movimento.lote_id == l.id).order_by(Movimento.id)).unique().all()
-    return {"lote": lote_saida(l, svc.saldo_lote(db, l.id)), "origem": origem, "movimentos": [movimento_saida(ctx, m) for m in movs]}
+    controlos = db.scalars(select(ControloQualidade).where(ControloQualidade.lote_id == l.id)
+                           .order_by(ControloQualidade.criado_em.desc())).unique().all()
+    return {"lote": lote_saida(l, svc.saldo_lote(db, l.id)), "origem": origem, "controlos": [controlo_saida(c) for c in controlos], "movimentos": [movimento_saida(ctx, m) for m in movs]}
 
 
 # --- Relatórios -----------------------------------------------------------------
@@ -409,32 +439,33 @@ def rastreabilidade(lid: UUID, ctx: Contexto = Depends(requer(P.STOCK_VER)), db:
 def relatorios(ctx: Contexto = Depends(requer(P.STOCK_VER)), db: Session = Depends(get_db)):
     dias = int(config.obter(db, "dias_alerta_validade"))
     todos = db.scalars(select(Artigo).where(Artigo.activo.is_(True)).order_by(Artigo.nome)).unique().all()
-    s = svc.saldos(db)
+    s = svc.posicoes(db)
+    vazio = svc.Posicao()
     resumo = {}
     for cat in svc.ROTULO_CATEGORIA:
         da_cat = [a for a in todos if a.categoria == cat]
-        resumo[cat] = {"artigos": len(da_cat), "abaixo_minimo": sum(1 for a in da_cat if s.get(a.id, 0) < a.stock_minimo),
-                       "ruptura": sum(1 for a in da_cat if s.get(a.id, 0) <= 0)}
+        resumo[cat] = {"artigos": len(da_cat), "abaixo_minimo": sum(1 for a in da_cat if s.get(a.id, vazio).previsto < a.stock_minimo),
+                       "ruptura": sum(1 for a in da_cat if s.get(a.id, vazio).previsto <= 0)}
     a_comprar = []
     for a, q in svc.abaixo_minimo(db):
         if a.categoria == "produto_acabado":
             continue
-        a_comprar.append({**artigo_saida(ctx, a, q), "em_falta_para_minimo": str(a.stock_minimo - q),
+        a_comprar.append({**artigo_saida(ctx, a, s.get(a.id, vazio)), "em_falta_para_minimo": str(a.stock_minimo - q),
                           # Sugestão configurável: repor até 2× o mínimo (documentado em docs/05).
                           "sugestao_compra": str(a.stock_minimo * 2 - q)})
-    a_produzir = [{**artigo_saida(ctx, a, q), "em_falta_para_minimo": str(a.stock_minimo - q)}
+    a_produzir = [{**artigo_saida(ctx, a, s.get(a.id, vazio)), "em_falta_para_minimo": str(a.stock_minimo - q)}
                   for a, q in svc.abaixo_minimo(db) if a.categoria == "produto_acabado"]
     validade = [lote_saida(l, q) for l, q in svc.proximos_validade(db, dias)]
     saida = {
         "resumo": resumo,
-        "rupturas": [artigo_saida(ctx, a, s.get(a.id, Decimal(0))) for a in todos if s.get(a.id, Decimal(0)) <= 0],
+        "rupturas": [artigo_saida(ctx, a, s.get(a.id, vazio)) for a in todos if s.get(a.id, vazio).previsto <= 0],
         "a_comprar": a_comprar, "a_produzir": a_produzir, "proximos_validade": validade, "dias_alerta_validade": dias,
     }
     if _valor(ctx):
         valor, sem_custo = Decimal(0), []
         por_cat = {c: Decimal(0) for c in svc.ROTULO_CATEGORIA}
         for a in todos:
-            q = s.get(a.id, Decimal(0))
+            q = s.get(a.id, vazio).fisico
             if q <= 0:
                 continue
             if a.custo_unitario is None:

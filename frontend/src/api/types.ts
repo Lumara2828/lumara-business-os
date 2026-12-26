@@ -54,13 +54,18 @@ export interface ResumoExecutivo { nivel: "bom" | "atencao" | "critico" | "neutr
 // --- Fase 2: stock e produção ---
 export type CategoriaArtigo = "materia_prima" | "embalagem" | "produto_acabado" | "intermedio" | "kit";
 export interface Artigo { id: string; codigo: string; nome: string; categoria: CategoriaArtigo; unidade: string;
-  stock_minimo: string; disponivel: string; abaixo_minimo: boolean; ruptura: boolean; fornecedor: { id: string; nome: string } | null;
+  stock_minimo: string; disponivel: string; em_quarentena: string; bloqueado: string; abaixo_minimo: boolean; ruptura: boolean; fornecedor: { id: string; nome: string } | null;
   controla_lotes: boolean; descricao: string | null; activo: boolean; is_demo: boolean; ultima_entrada: string | null;
   ultima_saida: string | null; custo_unitario: string | null; valor_stock: string | null; lotes?: Lote[];
   margem_alvo_pct?: string | null; kit_limite?: string | null;
   componentes?: { id: string; descricao: string; quantidade: string; artigo: { id: string; nome: string } | null; opcoes: string[] | null }[] | null }
+export type EstadoQualidade = "quarentena" | "aprovado" | "rejeitado";
+export interface ControloQualidade { id: string; decisao: EstadoQualidade | null; decisao_rotulo: string | null; ph: string | null;
+  ph_metodo: string | null; ph_nao_aplicavel: boolean; aspecto: string | null; peso_g: string | null; observacoes: string | null;
+  registado_por: string; criado_em: string }
 export interface Lote { id: string; numero: string; artigo: { id: string; codigo: string; nome: string; unidade: string; categoria: string };
   data_producao: string; validade: string | null; estado_validade: string; expirado: boolean; ordem_producao_id: string | null;
+  estado_qualidade: EstadoQualidade; estado_qualidade_rotulo: string; motivo_retido: string | null;
   lote_fornecedor: string | null; saldo: string | null; is_demo: boolean }
 export interface Movimento { id: number; tipo: string; tipo_rotulo: string; quantidade: string;
   artigo: { id: string; codigo: string; nome: string; unidade: string }; lote: { id: string; numero: string } | null;
