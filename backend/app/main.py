@@ -46,7 +46,8 @@ from app.modules.vendas.router import router as vendas
 log = logging.getLogger("lumara")
 
 app = FastAPI(title="Lumara Business OS — API", version="6.0.0-fase6",
-              docs_url="/docs" if settings.ambiente != "producao" else None, redoc_url=None)
+              docs_url="/docs" if settings.ambiente != "producao" else None, redoc_url=None,
+              openapi_url="/openapi.json" if settings.ambiente != "producao" else None)
 app.state.limiter = limiter
 app.add_middleware(CORSMiddleware, allow_origins=settings.lista_cors, allow_methods=["*"],
                    allow_headers=["Authorization", "Content-Type"], expose_headers=["Content-Disposition"])

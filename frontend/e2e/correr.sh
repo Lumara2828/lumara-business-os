@@ -3,6 +3,7 @@
 # Requer: API em :8000 (backend/.env a apontar para a BD local) e Vite em :5173.
 set -euo pipefail
 cd "$(dirname "$0")/../../backend"
+export DEMO_PASSWORD="${DEMO_PASSWORD:-Demo-$(openssl rand -hex 8)-1a}"
 # Remove o que as execuções anteriores do teste criaram (títulos «E2E:»), só na base local.
 .venv/bin/python - <<'PY'
 import app.models  # noqa: F401

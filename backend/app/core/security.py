@@ -15,6 +15,10 @@ import bcrypt
 _HASH_FICTICIO = bcrypt.hashpw(b"nao-e-uma-password-real", bcrypt.gensalt(rounds=12)).decode()
 
 
+# Palavras-passe que já estiveram escritas no repositório: nunca mais são aceites.
+PASSWORDS_PUBLICADAS = ("Lumara-Demo-2026",)
+
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8")[:72], bcrypt.gensalt(rounds=12)).decode()
 
@@ -23,6 +27,10 @@ def verificar_password(password: str, password_hash: str | None) -> bool:
     alvo = password_hash or _HASH_FICTICIO
     ok = bcrypt.checkpw(password.encode("utf-8")[:72], alvo.encode())
     return ok and password_hash is not None
+
+
+def usa_password_publicada(password_hash: str) -> bool:
+    return any(verificar_password(p, password_hash) for p in PASSWORDS_PUBLICADAS)
 
 
 def novo_token_sessao() -> str:
@@ -35,6 +43,8 @@ def hash_token(token: str) -> str:
 
 def validar_forca_password(password: str) -> str | None:
     """Devolve mensagem de erro, ou None se a palavra-passe for aceitável."""
+    if password in PASSWORDS_PUBLICADAS:
+        return "Esta palavra-passe já foi publicada e não pode ser usada. Escolha outra."
     if len(password) < 10:
         return "A palavra-passe deve ter pelo menos 10 caracteres."
     if password.lower() == password or password.upper() == password:

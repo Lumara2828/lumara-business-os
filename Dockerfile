@@ -17,5 +17,5 @@ COPY --from=site /web/dist /app/frontend_dist
 RUN useradd -m lumara && chown -R lumara /app
 USER lumara
 ENV AMBIENTE=producao FRONTEND_DIST=/app/frontend_dist
-# Migrações e dados de base a cada arranque (idempotentes); dados DEMO só com SEED_DEMO=1.
-CMD ["sh", "-c", "alembic upgrade head && python -m scripts.base && if [ \"$SEED_DEMO\" = \"1\" ]; then python -m scripts.seed_demo; fi && uvicorn app.servidor:raiz --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# Migrações e dados de base a cada arranque (idempotentes); os dados DEMO nunca são carregados em produção.
+CMD ["sh", "-c", "alembic upgrade head && python -m scripts.base && python -m scripts.proteger_producao && uvicorn app.servidor:raiz --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

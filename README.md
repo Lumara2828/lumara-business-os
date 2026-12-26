@@ -35,12 +35,10 @@ cp .env.example .env
 npm run dev                     # http://localhost:5173 (encaminha /api para :8000)
 ```
 
-### Credenciais de demonstração (apenas com `seed_demo`)
-| Perfil | Email | Palavra-passe |
-|---|---|---|
-| CEO | `luisa@demo.lumara.ao` | `Lumara-Demo-2026` |
-| Marketing | `maira@demo.lumara.ao` | `Lumara-Demo-2026` |
-| Produção | `diana@demo.lumara.ao` | `Lumara-Demo-2026` |
+### Contas de demonstração (só em desenvolvimento)
+`seed_demo` cria três contas (CEO, Marketing e Produção) e mostra no terminal os emails e a palavra-passe.
+A palavra-passe vem de `DEMO_PASSWORD` ou é gerada ao acaso; nunca se escreve no repositório.
+O script recusa-se a carregar dados DEMO com `AMBIENTE=producao`.
 
 Todos os dados DEMO têm o selo **DEMO** na interface e `is_demo = true` na base de dados.
 Remover: `python -m scripts.seed_demo --limpar`.
@@ -93,5 +91,8 @@ Com a chave configurada, o Claude responde usando só as consultas que a funçã
 O `Dockerfile` na raiz compila o site e serve-o junto com a API (`backend/app/servidor.py`):
 o site fica em `/` e a API em `/api`, no mesmo endereço. Variáveis no serviço:
 `DATABASE_URL` (aceita `postgres://…` tal como o Render a fornece), `SECRET_KEY`, `CORS_ORIGENS`
-(o próprio endereço) e, só para demonstração, `SEED_DEMO=1` (carrega os dados DEMO no arranque;
-retirar antes de uso real e correr `python -m scripts.seed_demo --limpar`).
+(o próprio endereço). Para criar a primeira conta real de CEO sem acesso ao terminal: `CEO_NOME`, `CEO_EMAIL` e
+`CEO_PASSWORD_INICIAL` (mudada na primeira entrada; retirar a variável a seguir).
+
+A cada arranque em produção, `scripts/proteger_producao.py` desactiva as contas DEMO que ainda usem a palavra-passe
+que esteve publicada. `SEED_DEMO` deixou de ter efeito.

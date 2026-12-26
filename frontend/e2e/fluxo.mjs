@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
 const PASTA = process.argv[2] ?? "e2e/capturas";
-const PW = "Lumara-Demo-2026";
+const PW = process.env.DEMO_PASSWORD;
+if (!PW) throw new Error("Defina DEMO_PASSWORD (a mesma usada no seed_demo).");
 const browser = await chromium.launch();
 const erros = [];
 

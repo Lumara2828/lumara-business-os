@@ -5,11 +5,15 @@ Lumara. Para remover: python -m scripts.seed_demo --limpar
 Uso: python -m scripts.seed_demo
 """
 import argparse
+import os
+import secrets
+import sys
 from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import delete, select, text, update
 
 import app.models  # noqa: F401
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.core.tempo import FUSO, hoje, inicio_semana
@@ -20,7 +24,8 @@ from app.modules.responsabilidades.models import ActividadeRecorrente, RegraDeci
 from app.modules.tarefas.models import CategoriaTarefa, ComentarioTarefa, Tarefa
 from scripts.base import garantir_base
 
-PASSWORD_DEMO = "Lumara-Demo-2026"
+# Nunca escrita no código: definida em DEMO_PASSWORD ou gerada ao acaso em cada execução.
+PASSWORD_DEMO = os.environ.get("DEMO_PASSWORD") or f"Demo-{secrets.token_urlsafe(12)}-1a"
 USERS = [
     ("Luísa (DEMO)", "luisa@demo.lumara.ao", "ceo", "CEO e proprietária"),
     ("Maira (DEMO)", "maira@demo.lumara.ao", "marketing", "Marketing Digital"),
@@ -545,6 +550,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--limpar", action="store_true")
     a = ap.parse_args()
+    if not a.limpar and settings.ambiente == "producao":
+        sys.exit("Os dados DEMO não podem ser carregados em produção.")
     with SessionLocal() as db:
         limpar(db) if a.limpar else semear(db)
     if a.limpar:
